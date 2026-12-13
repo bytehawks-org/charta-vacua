@@ -25,9 +25,15 @@ use ChartaVacua\Kernel\Module\ModuleId;
  * {@see recover()} quarantines the component of every marker that is at least
  * `ttl` seconds old. Younger markers belong to a request that is still booting
  * and stay untouched, so concurrent PHP-FPM requests never quarantine each other.
+ *
+ * A marker whose `startedAt` is more than 60 seconds ahead of the clock cannot
+ * be trusted (it would never become stale). Its file modification time is used instead.
  */
 final class BootMarkers
 {
+    /** Clock skew allowance in seconds: a marker start time further ahead is not trusted. */
+    private const int FUTURE_SKEW = 60;
+
     private const string FILE_PATTERN = '/\A[0-9a-f]{16}\.json\z/D';
 
     private readonly string $dir;
@@ -101,12 +107,13 @@ final class BootMarkers
             throw new StateException(StateErrorCode::Unwritable, 'Boot marker directory cannot be read.');
         }
         $now = $this->clock->now()->getTimestamp();
+        $limit = $now + self::FUTURE_SKEW;
         foreach ($names as $name) {
             if (preg_match(self::FILE_PATTERN, $name) !== 1) {
                 continue;
             }
             $path = $this->dir . '/' . $name;
-            [$component, $startedAt] = $this->read($path);
+            [$component, $startedAt] = $this->read($path, $limit);
             if ($startedAt === null || $now - $startedAt < $this->ttl) {
                 continue;
             }
@@ -119,10 +126,12 @@ final class BootMarkers
     }
 
     /**
+     * @param int $limit latest start time that is trusted
+     *
      * @return array{string|null, int|null} component ID (null when unreadable) and start time;
      *                                      the start time is null when the file vanished
      */
-    private function read(string $path): array
+    private function read(string $path, int $limit): array
     {
         try {
             $data = $this->decoder->decodeFile($path);
@@ -137,7 +146,7 @@ final class BootMarkers
         $started = is_array($data) && isset($data['startedAt']) && is_string($data['startedAt'])
             ? \DateTimeImmutable::createFromFormat(\DATE_ATOM, $data['startedAt'])
             : false;
-        if ($started === false) {
+        if ($started === false || $started->getTimestamp() > $limit) {
             $mtime = @filemtime($path);
 
             return [$component, $mtime === false ? null : $mtime];

@@ -18,4 +18,9 @@ enum JsonErrorCode: string implements ErrorCode
     case DuplicateKey = 'kernel.json.duplicate_key';
     case TooDeep = 'kernel.json.too_deep';
     case Unreadable = 'kernel.json.unreadable';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

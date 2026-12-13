@@ -21,4 +21,9 @@ enum ConfigErrorCode: string implements ErrorCode
     case NotAnObject = 'kernel.config.not_an_object';
     /** Aggregate code of {@see InvalidConfiguration}; per-violation codes are in its violations. */
     case Invalid = 'kernel.config.invalid';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

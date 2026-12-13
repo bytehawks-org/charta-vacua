@@ -5,12 +5,15 @@ Status: Early development (milestone M0). Not usable yet.
 
 ## Kernel
 
-The kernel (`packages/kernel/src`) is a library. It has no HTTP or CLI entrypoint and no composition root yet, so it runs only under tests. Implemented in M0 ([ADR-020](docs/adr/ADR-020-kernel-contracts-m0.md)):
+The kernel (`packages/kernel/src`) is a library. The composition root in `bootstrap/application.php` boots it for the HTTP and CLI entrypoints (see [Entrypoints](#entrypoints)). Implemented in M0 ([ADR-020](docs/adr/ADR-020-kernel-contracts-m0.md)):
 
 - **Errors:** `ErrorCode` enums and `KernelException`, with stable codes such as `kernel.container.circular_dependency`.
 - **Container:** PSR-11 container with singleton, request and transient scopes. Explicit factories only; no autowiring.
 - **Manifests:** `module.json` version 1, parsed with strict JSON. Only `kind: module` is accepted. Discovery and dependency resolution never execute module code.
 - **Lifecycle:** component states in a JSON store under a state directory that the caller provides. A failing non-core component is marked Failed and boot continues without it. A failing core component stops the boot with `kernel.lifecycle.core_failed`.
+- **Interface i18n** (`packages/i18n`, [ADR-021](docs/adr/ADR-021-i18n-catalogs.md)): message catalogs in `<module root>/locales/<locale>.json`, with ICU MessageFormat patterns. The `en` catalog is the source for every owner. The `Translator` falls back through the locale chain, negotiates `Accept-Language` and reports text direction. The repository test `tests/unit/I18n/RepositoryCatalogsTest.php` validates every catalog in `packages/*/locales` and `modules/*/locales`; it runs with `composer test`.
+
+A non-core module contributes its catalog directory through the registry `i18n.catalogs` (key `default`). The directory must be inside the module root. Core catalogs are given by the composition root. Authorized message overrides are not implemented in M0.
 
 ## Documentation
 
@@ -101,6 +104,108 @@ A key maps to an environment variable by prefixing `CHARTA_`, upper-casing the k
 - Environment values are parsed strictly. `Bool` accepts `true`, `false`, `1` and `0`. `Int` accepts only canonical decimal integers. `StringList` expects a JSON array of strings. A string value can be empty.
 - An unknown key in the JSON file is an error. An unknown `CHARTA_*` variable is ignored, because the environment is shared with other tools.
 - All violations are collected and reported together, with stable codes under `kernel.config.*` (for example `kernel.config.type_mismatch`). Errors include the key and source, never the value.
+
+### Configuration keys (M0)
+
+The kernel schema, with the composition root checks, is in `packages/kernel/src/Configuration/KernelConfigSchema.php`. The file `config/charta.json` is optional and git-ignored. Copy `config/charta.example.json` to start from it.
+
+| Key | Type | Default | Environment variable | Notes |
+| --- | --- | --- | --- | --- |
+| `kernel.state_dir` | string | `var/state` | `CHARTA_KERNEL__STATE_DIR` | A relative path is resolved against the project root. `var/` is git-ignored. |
+| `kernel.marker_ttl` | int, 1 or more | `60` | `CHARTA_KERNEL__MARKER_TTL` | Age in seconds after which a leftover boot marker quarantines its component (crash recovery). |
+| `i18n.default_locale` | string (BCP 47) | `en` | `CHARTA_I18N__DEFAULT_LOCALE` | Must be one of `i18n.supported_locales`. |
+| `i18n.supported_locales` | string list (BCP 47) | `["en"]` | `CHARTA_I18N__SUPPORTED_LOCALES` | JSON array in the environment, for example `["en","it"]`. The example file lists `en` and `it`. |
+| `http.max_body_bytes` | int, 1 or more | `1048576` | `CHARTA_HTTP__MAX_BODY_BYTES` | Larger request bodies get 413 `http.payload_too_large`. |
+
+Precedence follows the general rules above: environment over `config/charta.json` over defaults. An invalid value gives HTTP 503 `kernel.unavailable` and CLI exit code 78. The CLI prints the violation codes and key names, never the values.
+
+## Entrypoints
+
+Both entrypoints call the same composition root, `bootstrap/application.php`. It loads the configuration, then boots the kernel on the first request that needs it. Each HTTP request creates a new application object, so a state change is seen by the next request or CLI run.
+
+### Run locally
+
+The `web` service in `compose.yaml` serves `public/` with the PHP built-in server on `127.0.0.1:8080`. It is for local development only. It is not a production server; the production hosting profile is open (ADR-009, not in the repository yet).
+
+```sh
+# Build the PHP 8.5 image once (the web service uses the same image).
+podman compose build php85
+
+# Start the web server in the background.
+podman compose up -d web
+
+# Check the liveness endpoint, and an unknown path (problem+json, 404).
+curl -si http://127.0.0.1:8080/healthz
+curl -si -H 'Accept-Language: it' http://127.0.0.1:8080/nope
+
+# Stop the server.
+podman compose stop web
+```
+
+The service runs `php -d expose_php=0 -S 0.0.0.0:8080 -t public`. Only `public/index.php` is served as PHP.
+
+### Health endpoints
+
+| Method and path | Boots the kernel | Success | Failure |
+| --- | --- | --- | --- |
+| `GET /healthz`, `HEAD /healthz` | No | `200` `{"status":"ok"}` | Not applicable. Answers even with invalid configuration. |
+| `GET /readyz`, `HEAD /readyz` | Yes | `200` `{"status":"ready"}` | `503` problem+json `kernel.unavailable`, without details. |
+
+- `HEAD` returns the headers without a body.
+- Any other method on `/healthz` is not a route. It boots the kernel and returns `404 http.not_found`, or `503` if the boot fails.
+- If the configuration is invalid or the boot fails, every other path returns `503` with `{"status":503,"code":"kernel.unavailable"}` (`application/problem+json`). This body has no `title` or `correlationId`, and no `X-Request-Id` header.
+- Responses from the request pipeline (booted application, including problems) carry `X-Request-Id` and `Content-Language`. An incoming `X-Request-Id` is reused only if it matches `^[A-Za-z0-9-]{8,64}$`.
+
+### Command line
+
+Run commands from the repository root with the PHP CLI, for example in the PHP 8.5 image:
+
+```sh
+podman compose run --rm php85 php bin/charta list
+podman compose run --rm php85 php bin/charta component:list --state=failed
+podman compose run --rm php85 php bin/charta help component:enable
+```
+
+| Command | Purpose |
+| --- | --- |
+| `list` | Lists the available commands. Also the default with no arguments. |
+| `help [command]` | Shows the help of a command. `<command> --help` does the same. |
+| `component:list [--state=<state>]` | Lists each component with its state and reason code. `-` means a manifest without a state record. |
+| `component:install <id>` | Moves a `validated` or `uninstalled` component to `installed`. |
+| `component:enable <id>` | Moves an `installed`, `disabled`, `incompatible` or `failed` component to `enabled`. |
+| `component:disable <id>` | Moves a component to `disabled`. Works on a `failed` component. |
+
+Options use the long form only: `--name` or `--name=value`. `--` ends the options. Module commands appear only when the kernel boots; a rejected module command is skipped and logged.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Success. |
+| 1 | Failure, such as a boot failure, a corrupt state store or a state conflict. |
+| 2 | Usage error: unknown command or option, missing argument, invalid option value. |
+| 78 | Configuration error (`EX_CONFIG`). |
+
+Errors print `<code>: <message>` on stderr. The message never contains an exception message. A boot failure prints the code of the kernel exception, or `kernel.lifecycle.core_failed` when there is none. The output language follows `CHARTA_LOCALE`, then `LC_ALL`, `LC_MESSAGES` and `LANG` (for example `it_IT.UTF-8` becomes `it-IT`). Invalid values, such as `C` or `POSIX`, are skipped. Without a valid value the output uses `i18n.default_locale`.
+
+### Recovery
+
+The `component:*` commands never boot non-core modules. They read the state store and the manifests directly, so they work when a module breaks the boot. Before each of them runs, discovery reads `extensions/*/module.json` and records each manifest as `validated` or `rejected`. No module code runs. Because of this, `component:list` also writes new discovery records to the state store. The discovery rules are a copy of the kernel's rules (`ManifestDiscovery` in `packages/kernel/src/Module/`); change both together.
+
+To disable a broken extension:
+
+```sh
+podman compose run --rm php85 php bin/charta component:disable <id>
+podman compose run --rm php85 php bin/charta component:list
+```
+
+- Core components (`charta/core`) are refused with `kernel.lifecycle.core_immutable`. An ID without a state record gives `kernel.lifecycle.unknown_component`. A transition the state machine does not allow (for example enabling a `validated` component) gives `kernel.lifecycle.invalid_transition`. All of these exit with code 1.
+- A concurrent change to the same component gives `kernel.state.conflict` (exit 1). Run the command again after checking `component:list`.
+- A corrupt or unwritable state store fails with its own error code (exit 1), in both the recovery commands and the other commands.
+
+### Extensions (M0)
+
+An extension is one directory with a manifest: `extensions/<name>/module.json`. Only this level is scanned. Discovery reads the JSON manifest and never runs code from the extension. A new extension is `validated`. To use it, run `component:install <id>`, then `component:enable <id>`, and then the next HTTP request or CLI run boots it.
 
 ## License
 

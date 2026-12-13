@@ -13,4 +13,10 @@ enum StateErrorCode: string implements ErrorCode
 {
     case Corrupt = 'kernel.state.corrupt';
     case Unwritable = 'kernel.state.unwritable';
+    case Conflict = 'kernel.state.conflict';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

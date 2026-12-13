@@ -15,4 +15,9 @@ enum ModuleErrorCode: string implements ErrorCode
     case CoreUnresolvable = 'kernel.module.core_unresolvable';
     case ServiceNotVisible = 'kernel.module.service_not_visible';
     case InvalidEntrypoint = 'kernel.module.invalid_entrypoint';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

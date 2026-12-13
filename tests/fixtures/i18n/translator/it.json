@@ -1,0 +1,11 @@
+{
+  "catalog": 1,
+  "locale": "it",
+  "messages": {
+    "greeting": "Ciao {name}.",
+    "posts": "{count, plural, one {# articolo} other {# articoli}}",
+    "regional": "Ciao {name}.",
+    "only_it": "Solo italiano.",
+    "error.acme.blog.bad": "Cosa brutta, {name}."
+  }
+}

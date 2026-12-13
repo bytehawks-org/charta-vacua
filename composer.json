@@ -11,12 +11,22 @@
         "ext-pdo": "*",
         "ext-pdo_pgsql": "*",
         "composer/semver": "^3.6",
+        "nyholm/psr7": "^1.8",
+        "nyholm/psr7-server": "^1.1",
         "psr/container": "^2.0",
+        "psr/http-factory": "^1.1",
+        "psr/http-message": "^2.0",
+        "psr/http-server-handler": "^1.0",
+        "psr/http-server-middleware": "^1.0",
         "seld/jsonlint": "^1.12"
     },
     "autoload": {
         "psr-4": {
-            "ChartaVacua\\Kernel\\": "packages/kernel/src/"
+            "ChartaVacua\\Kernel\\": "packages/kernel/src/",
+            "ChartaVacua\\I18n\\": "packages/i18n/src/",
+            "ChartaVacua\\Http\\": "packages/http/src/",
+            "ChartaVacua\\Cli\\": "packages/cli/src/",
+            "ChartaVacua\\Core\\": "packages/core/src/"
         }
     },
     "autoload-dev": {

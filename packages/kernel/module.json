@@ -1,0 +1,8 @@
+{
+    "manifest": 1,
+    "id": "charta/core",
+    "version": "0.1.0-dev",
+    "kind": "module",
+    "entrypoint": "ChartaVacua\\Core\\CoreModule",
+    "requires": {}
+}

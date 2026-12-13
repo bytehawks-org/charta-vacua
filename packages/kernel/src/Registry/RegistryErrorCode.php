@@ -17,4 +17,9 @@ enum RegistryErrorCode: string implements ErrorCode
     case InvalidName = 'kernel.registry.invalid_name';
     case Frozen = 'kernel.registry.frozen';
     case AlreadyDefined = 'kernel.registry.already_defined';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

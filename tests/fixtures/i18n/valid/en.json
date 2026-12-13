@@ -1,0 +1,8 @@
+{
+  "catalog": 1,
+  "locale": "en",
+  "messages": {
+    "greeting": "Hello {name}.",
+    "items": "{count, plural, one {# item} other {# items}}"
+  }
+}

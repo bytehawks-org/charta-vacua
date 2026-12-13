@@ -17,4 +17,9 @@ enum ContainerErrorCode: string implements ErrorCode
     case CircularDependency = 'kernel.container.circular_dependency';
     case InvalidFactoryResult = 'kernel.container.invalid_factory_result';
     case FactoryFailed = 'kernel.container.factory_failed';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

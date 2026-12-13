@@ -9,6 +9,15 @@ namespace ChartaVacua\Kernel\Error;
  *
  * Implemented only by string-backed enums. Codes are lowercase, dot-separated
  * and namespaced by owner (for example `kernel.config.missing_required`). They
- * are never translated; i18n catalogs use them as keys (ADR-015).
+ * are never translated; i18n catalogs use them as keys (ADR-015, ADR-021).
  */
-interface ErrorCode extends \BackedEnum {}
+interface ErrorCode extends \BackedEnum
+{
+    /**
+     * Module ID that owns the code (for example `charta/core`).
+     *
+     * The message of a code lives in the catalog of its owner, under the key
+     * `error.<code>` (ADR-021 section 1).
+     */
+    public function owner(): string;
+}

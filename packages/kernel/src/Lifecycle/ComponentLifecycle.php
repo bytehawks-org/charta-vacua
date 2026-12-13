@@ -16,9 +16,9 @@ use ChartaVacua\Kernel\Error\ErrorCode;
  * core ID is refused with `kernel.lifecycle.core_immutable`.
  *
  * M0 limits: `install()` only changes the state. There are no migrations and no
- * install hook yet (they arrive with M1 and M5). The check and the write are
- * two steps, so two administrators changing the same component at the same
- * moment can overwrite each other; the last write wins.
+ * install hook yet (they arrive with M1 and M5). The write is a compare-and-set
+ * against the state read for the check: when another process changed the
+ * component in between, the operation fails with `kernel.state.conflict`.
  */
 final class ComponentLifecycle
 {
@@ -98,7 +98,8 @@ final class ComponentLifecycle
 
     /**
      * @throws LifecycleException for a core ID, an unknown component or a forbidden transition
-     * @throws StateException when the store is corrupt or not writable
+     * @throws StateException when the store is corrupt or not writable, or `kernel.state.conflict`
+     *                        when the component changed after the state was read
      */
     public function transition(string $id, ComponentState $to, ?ErrorCode $reason = null): void
     {
@@ -116,6 +117,9 @@ final class ComponentLifecycle
                 ['component' => $id, 'from' => $from?->value, 'to' => $to->value],
             );
         }
-        $this->store->save(new ComponentRecord($id, $to, $reason === null ? null : (string) $reason->value, $this->clock->now()));
+        $this->store->compareAndSave(
+            new ComponentRecord($id, $to, $reason === null ? null : (string) $reason->value, $this->clock->now()),
+            $from,
+        );
     }
 }

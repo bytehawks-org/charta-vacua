@@ -41,6 +41,18 @@ services:
       - .:/app:Z
     environment: *php-env
 
+  # Development web server for manual checks: podman compose up -d web; podman compose stop web
+  web:
+    image: localhost/charta-php:8.5
+    userns_mode: keep-id
+    working_dir: /app
+    command: ["php", "-d", "expose_php=0", "-S", "0.0.0.0:8080", "-t", "public"]
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - .:/app:Z
+    environment: *php-env
+
   pg18:
     image: docker.io/library/postgres:18
     environment:

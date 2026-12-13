@@ -1,0 +1,440 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChartaVacua\Core;
+
+use ChartaVacua\Cli\Application as CliApplication;
+use ChartaVacua\Cli\CliErrorCode;
+use ChartaVacua\Cli\Command;
+use ChartaVacua\Cli\Component\ComponentListCommand;
+use ChartaVacua\Cli\Component\ComponentTransitionCommand;
+use ChartaVacua\Cli\ExitCode;
+use ChartaVacua\Cli\LocaleResolver;
+use ChartaVacua\Cli\Output;
+use ChartaVacua\Http\BodyLimitMiddleware;
+use ChartaVacua\Http\CorrelationIdMiddleware;
+use ChartaVacua\Http\DispatchHandler;
+use ChartaVacua\Http\ErrorMiddleware;
+use ChartaVacua\Http\LocaleMiddleware;
+use ChartaVacua\Http\Pipeline;
+use ChartaVacua\Http\RequestContextHolder;
+use ChartaVacua\Http\RoutingMiddleware;
+use ChartaVacua\Http\RouteCollector;
+use ChartaVacua\I18n\CatalogRepository;
+use ChartaVacua\I18n\ErrorLogMessageReporter;
+use ChartaVacua\I18n\LocaleTag;
+use ChartaVacua\I18n\MessageFormatTranslator;
+use ChartaVacua\I18n\RegistryCatalogSource;
+use ChartaVacua\I18n\Translator;
+use ChartaVacua\Kernel\Bootstrap\ComponentOutcome;
+use ChartaVacua\Kernel\Bootstrap\Kernel;
+use ChartaVacua\Kernel\Clock\SystemClock;
+use ChartaVacua\Kernel\Configuration\InvalidConfiguration;
+use ChartaVacua\Kernel\Container\ContainerBuilder;
+use ChartaVacua\Kernel\Error\ErrorCode;
+use ChartaVacua\Kernel\Error\KernelException;
+use ChartaVacua\Kernel\Lifecycle\ComponentLifecycle;
+use ChartaVacua\Kernel\Lifecycle\JsonFileComponentStateStore;
+use ChartaVacua\Kernel\Lifecycle\KernelBootFailed;
+use ChartaVacua\Kernel\Lifecycle\LifecycleErrorCode;
+use ChartaVacua\Kernel\Module\InvalidManifest;
+use ChartaVacua\Kernel\Module\ManifestDiscovery;
+use ChartaVacua\Kernel\Module\ManifestParser;
+use ChartaVacua\Kernel\Registry\RegistrySet;
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+
+/**
+ * Composition root (ADR-022 sections 1, 4, 6): the only place that wires
+ * configuration, kernel, i18n, HTTP and CLI together.
+ *
+ * Nothing runs in the constructor. The kernel boots on the first call that
+ * needs it, once per instance. `/healthz` and the recovery commands
+ * (`component:*`) never boot the modules.
+ *
+ * Failure rules:
+ *  - Invalid configuration: HTTP 503 with a fixed English problem body, CLI
+ *    exit 78 with codes and key names only (never values).
+ *  - Core failure or unusable state store: HTTP 503 with the same fixed body
+ *    (no component ID); CLI commands other than the recovery ones exit 1 with
+ *    `kernel.lifecycle.core_failed`. `list` and `help` fall back to the
+ *    recovery commands.
+ *  - Non-core failure: the application still serves; the component is
+ *    reported Failed in the state store and in the log.
+ *
+ * Diagnostics go to the injected log sink (default `error_log()`), as one
+ * line per event with codes and IDs only, never exception messages.
+ */
+final class Application
+{
+    private const string FIXED_503 = '{"status":503,"code":"kernel.unavailable"}';
+    private const string FIXED_500 = '{"status":500,"code":"http.internal_error"}';
+    private const string CLI_REGISTRY = 'cli.commands';
+    private const array HELP_COMMANDS = ['list', 'help', '--help'];
+
+    private ?Runtime $runtime = null;
+    private ?\Throwable $bootError = null;
+    private readonly \Closure $log;
+    private readonly Psr17Factory $factory;
+
+    /**
+     * @param string $projectRoot absolute path of the project (config, extensions, var)
+     * @param array<string, string> $env environment variables (never read from the process here)
+     * @param \Closure|null $log `Closure(string): void` log sink; default `error_log()`
+     */
+    public function __construct(
+        private readonly string $projectRoot,
+        private readonly array $env,
+        ?\Closure $log = null,
+    ) {
+        $this->log = $log ?? static function (string $line): void {
+            error_log($line);
+        };
+        $this->factory = new Psr17Factory();
+    }
+
+    // ---------------------------------------------------------------- HTTP
+
+    public function handleHttp(ServerRequestInterface $request): ResponseInterface
+    {
+        $method = $request->getMethod();
+        if ($request->getUri()->getPath() === '/healthz' && ($method === 'GET' || $method === 'HEAD')) {
+            return $this->json(200, '{"status":"ok"}', 'application/json');
+        }
+
+        try {
+            $runtime = $this->runtime();
+        } catch (\Throwable) {
+            return $this->json(503, self::FIXED_503, 'application/problem+json');
+        }
+
+        try {
+            return $this->pipeline($runtime)->handle($request);
+        } catch (\Throwable $e) {
+            // Middleware handles handler errors; this is a failure of the pipeline itself.
+            $this->logUnhandled($e, '');
+
+            return $this->json(500, self::FIXED_500, 'application/problem+json');
+        } finally {
+            $runtime->kernel->resetRequestScope();
+        }
+    }
+
+    private function pipeline(Runtime $runtime): Pipeline
+    {
+        $container = $runtime->kernel->container();
+        $holder = $container->get('core.http.request_context');
+        \assert($holder instanceof RequestContextHolder);
+        $settings = $runtime->settings;
+
+        return new Pipeline([
+            new CorrelationIdMiddleware(),
+            new LocaleMiddleware($settings->supportedLocales, $settings->defaultLocale, $holder),
+            new ErrorMiddleware($runtime->translator, $settings->defaultLocale, $this->factory, $this->factory, $this->logUnhandled(...)),
+            new BodyLimitMiddleware($settings->maxBodyBytes, $this->factory),
+            new RoutingMiddleware($runtime->router),
+        ], new DispatchHandler($container));
+    }
+
+    private function json(int $status, string $body, string $type): ResponseInterface
+    {
+        return $this->factory->createResponse($status)
+            ->withHeader('Content-Type', $type)
+            ->withHeader('Cache-Control', 'no-store')
+            ->withBody($this->factory->createStream($body));
+    }
+
+    private function logUnhandled(\Throwable $e, string $correlationId): void
+    {
+        $line = 'charta.http unhandled correlation=' . $correlationId . ' class=' . $e::class;
+        if ($e instanceof KernelException) {
+            $line .= ' code=' . $e->errorCode()->value;
+        }
+        ($this->log)($line);
+    }
+
+    // ----------------------------------------------------------------- CLI
+
+    /**
+     * @param list<string> $argv the arguments after the script name
+     * @param resource $stdout
+     * @param resource $stderr
+     *
+     * @return int exit code (0, 1, 2 or 78)
+     */
+    public function runCli(array $argv, $stdout, $stderr): int
+    {
+        $name = $argv[0] ?? 'list';
+        try {
+            $settings = SettingsLoader::load($this->projectRoot, $this->env);
+        } catch (InvalidConfiguration $e) {
+            return $this->configFailure($e, $stdout, $stderr);
+        }
+        $locale = LocaleResolver::resolve($this->env, $settings->defaultLocale);
+
+        try {
+            if (str_starts_with($name, 'component:')) {
+                return $this->recoveryApplication($settings)->run($argv, $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale));
+            }
+            try {
+                $runtime = $this->runtime();
+            } catch (InvalidConfiguration $e) {
+                return $this->configFailure($e, $stdout, $stderr);
+            } catch (\Throwable $e) {
+                if (in_array($name, self::HELP_COMMANDS, true)) {
+                    return $this->recoveryApplication($settings)->run($argv, $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale));
+                }
+
+                return $this->bootFailure($e, $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale));
+            }
+            $recovery = $this->recoveryCommands($settings);
+            $commands = [...$recovery, ...$this->acceptedModuleCommands($recovery, $runtime->moduleCommands)];
+
+            return (new CliApplication($commands))->run($argv, $this->output($stdout, $stderr, $runtime->translator, $locale));
+        } catch (\Throwable $e) {
+            $output = $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale);
+            $output->error($e instanceof KernelException ? $e->errorCode() : CliErrorCode::InternalError);
+
+            return ExitCode::Failure->value;
+        }
+    }
+
+    /**
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function output($stdout, $stderr, Translator $translator, LocaleTag $locale): Output
+    {
+        return new Output($stdout, $stderr, $translator, $locale);
+    }
+
+    private function bootFailure(\Throwable $e, Output $output): int
+    {
+        // The CLI is an administrative channel: show the stable code of the failure
+        // (core failure, corrupt or unwritable state store). Never the message.
+        $output->error($e instanceof KernelException ? $e->errorCode() : LifecycleErrorCode::CoreFailed);
+
+        return ExitCode::Failure->value;
+    }
+
+    /**
+     * Prints the code and the key names of a configuration error, never values.
+     *
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function configFailure(InvalidConfiguration $e, $stdout, $stderr): int
+    {
+        $source = new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()]);
+        $translator = new MessageFormatTranslator(new CatalogRepository($source), LocaleTag::fromString('en'));
+        $output = new Output($stdout, $stderr, $translator, LocaleResolver::resolve($this->env, LocaleTag::fromString('en')));
+        $output->error($e->errorCode());
+        foreach ($e->violations as $violation) {
+            fwrite($stderr, Output::sanitize('  ' . $violation->code->value . ' key=' . $violation->key . ' source=' . ($violation->source->value ?? 'none')) . "\n");
+        }
+
+        return ExitCode::Config->value;
+    }
+
+    private function recoveryApplication(Settings $settings): CliApplication
+    {
+        return new CliApplication($this->recoveryCommands($settings));
+    }
+
+    /**
+     * Component commands. They run manifest-only discovery first, so a freshly
+     * copied extension has a record before `component:install`. No module code runs.
+     *
+     * @return list<Command>
+     */
+    private function recoveryCommands(Settings $settings): array
+    {
+        $store = new JsonFileComponentStateStore($settings->stateDir);
+        $clock = new SystemClock();
+        $lifecycle = new ComponentLifecycle($store, $clock, [CoreModule::OWNER]);
+        $manifests = (new ManifestDiscovery($store, $lifecycle, $clock, [CoreModule::OWNER]))->discover($this->extensionManifests());
+
+        return [
+            new ComponentListCommand($store, $manifests, [CoreModule::OWNER]),
+            ComponentTransitionCommand::install($lifecycle),
+            ComponentTransitionCommand::enable($lifecycle),
+            ComponentTransitionCommand::disable($lifecycle),
+        ];
+    }
+
+    /**
+     * Keeps the module commands the CLI dispatcher accepts. A bad, reserved or
+     * duplicate command is skipped and logged; it must not break the others.
+     *
+     * @param list<Command> $core commands that are always present
+     * @param list<Command> $candidates
+     *
+     * @return list<Command>
+     */
+    private function acceptedModuleCommands(array $core, array $candidates): array
+    {
+        $accepted = $core;
+        $result = [];
+        foreach ($candidates as $command) {
+            try {
+                new CliApplication([...$accepted, $command]);
+            } catch (\InvalidArgumentException) {
+                ($this->log)('charta.cli command rejected');
+                continue;
+            }
+            $accepted[] = $command;
+            $result[] = $command;
+        }
+
+        return $result;
+    }
+
+    // ---------------------------------------------------------------- Boot
+
+    /**
+     * Boots once. A failure is kept and thrown again on later calls.
+     *
+     * @throws InvalidConfiguration
+     * @throws \Throwable core failure or unusable state store
+     */
+    private function runtime(): Runtime
+    {
+        if ($this->bootError !== null) {
+            throw $this->bootError;
+        }
+
+        try {
+            return $this->runtime ??= $this->boot();
+        } catch (\Throwable $e) {
+            $this->bootError = $e;
+            $this->logBootFailure($e);
+
+            throw $e;
+        }
+    }
+
+    private function boot(): Runtime
+    {
+        $settings = SettingsLoader::load($this->projectRoot, $this->env);
+
+        $registries = new RegistrySet();
+        RegistryCatalogSource::define($registries);
+        RouteCollector::define($registries);
+        $registries->define(self::CLI_REGISTRY);
+
+        $store = new JsonFileComponentStateStore($settings->stateDir);
+        $services = new ContainerBuilder();
+        $owner = CoreModule::OWNER;
+        $services->singleton($owner, 'core.state_store', static fn(): JsonFileComponentStateStore => $store);
+        $services->singleton($owner, 'core.response_factory', fn(): Psr17Factory => $this->factory);
+        $services->singleton($owner, 'core.stream_factory', fn(): Psr17Factory => $this->factory);
+        $services->requestScoped($owner, 'core.http.request_context', static fn(): RequestContextHolder => new RequestContextHolder());
+
+        $paths = $this->extensionManifests();
+        $kernel = new Kernel(
+            [$owner => $this->corePackages() . '/kernel/module.json'],
+            $paths,
+            $store,
+            $settings->stateDir,
+            $services,
+            $registries,
+            markerTtl: $settings->markerTtl,
+        );
+        $booted = $kernel->boot();
+
+        $reporter = new ErrorLogMessageReporter($this->log);
+        $catalogs = new RegistryCatalogSource([$owner => $this->coreLocales()], $registries, $this->moduleRoots($paths), $reporter);
+        $translator = new MessageFormatTranslator(new CatalogRepository($catalogs), $settings->defaultLocale, $reporter);
+        $router = RouteCollector::build($registries, function (string $key, ErrorCode $code): void {
+            ($this->log)('charta.http route rejected key=' . preg_replace('/[^A-Za-z0-9._:\/-]/', '?', $key) . ' code=' . $code->value);
+        });
+
+        $commands = [];
+        foreach ($registries->entries(self::CLI_REGISTRY) as $value) {
+            if ($value instanceof Command) {
+                $commands[] = $value;
+            }
+        }
+        foreach ($booted->report->components as $report) {
+            if ($report->outcome !== ComponentOutcome::Loaded && $report->outcome !== ComponentOutcome::Inactive) {
+                ($this->log)('charta.kernel component=' . preg_replace('/[^A-Za-z0-9._:#\/-]/', '?', $report->id) . ' outcome=' . $report->outcome->value . ' code=' . ($report->code ?? '-'));
+            }
+        }
+
+        return new Runtime($settings, $booted, $translator, $router, $commands);
+    }
+
+
+
+    private function logBootFailure(\Throwable $e): void
+    {
+        if ($e instanceof InvalidConfiguration) {
+            $line = 'charta.kernel configuration invalid';
+            foreach ($e->violations as $violation) {
+                $line .= ' ' . $violation->code->value . ':' . preg_replace('/[^A-Za-z0-9._-]/', '?', $violation->key);
+            }
+        } elseif ($e instanceof KernelBootFailed) {
+            $line = 'charta.kernel core failed component=' . $e->componentId . ' phase=' . $e->phase . ' cause=' . ($e->getPrevious() === null ? '-' : $e->getPrevious()::class);
+        } else {
+            $line = 'charta.kernel boot failed class=' . $e::class . ($e instanceof KernelException ? ' code=' . $e->errorCode()->value : '');
+        }
+        ($this->log)($line);
+    }
+
+    // ----------------------------------------------------------- Locations
+
+    private function corePackages(): string
+    {
+        return dirname(__DIR__, 2);
+    }
+
+    private function coreLocales(): string
+    {
+        return $this->corePackages() . '/kernel/locales';
+    }
+
+    private function coreTranslator(Settings $settings): Translator
+    {
+        return new MessageFormatTranslator(
+            new CatalogRepository(new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()])),
+            $settings->defaultLocale,
+        );
+    }
+
+    /**
+     * Non-core manifests: `extensions/<dir>/module.json`, one level, no code run.
+     *
+     * @return list<string>
+     */
+    private function extensionManifests(): array
+    {
+        $paths = glob($this->projectRoot . '/extensions/*/module.json', GLOB_NOSORT);
+        $paths = $paths === false ? [] : array_values(array_filter($paths, is_file(...)));
+        sort($paths);
+
+        return $paths;
+    }
+
+    /**
+     * @param list<string> $paths
+     *
+     * @return array<string, string> module ID => directory of its manifest (only manifests that parse)
+     */
+    private function moduleRoots(array $paths): array
+    {
+        $parser = new ManifestParser([]);
+        $roots = [];
+        foreach ($paths as $path) {
+            try {
+                $id = $parser->parseFile($path, $path)->id->value;
+            } catch (InvalidManifest) {
+                continue;
+            }
+            $roots[$id] ??= dirname($path);
+        }
+
+        return $roots;
+    }
+}

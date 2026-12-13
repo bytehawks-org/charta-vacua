@@ -31,4 +31,17 @@ interface ComponentStateStore
      * @throws StateException when the stored data is corrupt or cannot be written
      */
     public function save(ComponentRecord $record): void;
+
+    /**
+     * Persists one record only when the stored state still equals the expected one.
+     *
+     * The comparison and the write are one atomic step. It protects an
+     * administrative change that was validated against a state read earlier.
+     *
+     * @param ComponentState|null $expected state read before; null means the component has no record yet
+     *
+     * @throws StateException `kernel.state.conflict` when the stored state differs,
+     *                        or when the stored data is corrupt or cannot be written
+     */
+    public function compareAndSave(ComponentRecord $record, ?ComponentState $expected): void;
 }

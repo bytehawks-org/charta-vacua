@@ -1,0 +1,13 @@
+{
+    "kernel": {
+        "state_dir": "var/state",
+        "marker_ttl": 60
+    },
+    "i18n": {
+        "default_locale": "en",
+        "supported_locales": ["en", "it"]
+    },
+    "http": {
+        "max_body_bytes": 1048576
+    }
+}

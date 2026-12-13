@@ -1,0 +1,13 @@
+{
+  "catalog": 1,
+  "locale": "en",
+  "messages": {
+    "greeting": "Hello {name}.",
+    "posts": "{count, plural, one {# post} other {# posts}}",
+    "published": "Published on {when, date, long}.",
+    "regional": "Hello {name}.",
+    "only_it": "Italian only (English text).",
+    "only_en": "English only.",
+    "error.acme.blog.bad": "Bad thing, {name}."
+  }
+}

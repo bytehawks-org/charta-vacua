@@ -49,6 +49,19 @@ final class JsonFileComponentStateStore implements ComponentStateStore
 
     public function save(ComponentRecord $record): void
     {
+        $this->update($record, false, null);
+    }
+
+    public function compareAndSave(ComponentRecord $record, ?ComponentState $expected): void
+    {
+        $this->update($record, true, $expected);
+    }
+
+    /**
+     * Read-modify-write under the exclusive lock; checks the expected state first when asked.
+     */
+    private function update(ComponentRecord $record, bool $compare, ?ComponentState $expected): void
+    {
         self::ensureDirectory($this->stateDir);
         $lock = fopen($this->lockFile, 'c');
         if ($lock === false) {
@@ -59,6 +72,9 @@ final class JsonFileComponentStateStore implements ComponentStateStore
                 throw new StateException(StateErrorCode::Unwritable, 'State lock cannot be acquired.');
             }
             $records = $this->read();
+            if ($compare && ($records[$record->id] ?? null)?->state !== $expected) {
+                throw new StateException(StateErrorCode::Conflict, 'Component state changed since it was read.', ['component' => $record->id]);
+            }
             $records[$record->id] = $record;
             ksort($records, SORT_STRING);
             $this->write($records);

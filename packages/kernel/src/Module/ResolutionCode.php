@@ -18,4 +18,9 @@ enum ResolutionCode: string implements ErrorCode
     case Incompatible = 'kernel.module.incompatible';
     case CoreDependsOnNonCore = 'kernel.module.core_depends_on_non_core';
     case DependencyExcluded = 'kernel.module.dependency_excluded';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

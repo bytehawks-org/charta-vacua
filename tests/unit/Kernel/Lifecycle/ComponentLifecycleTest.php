@@ -5,10 +5,14 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\Kernel\Lifecycle;
 
 use ChartaVacua\Kernel\Lifecycle\ComponentLifecycle;
+use ChartaVacua\Kernel\Lifecycle\ComponentRecord;
 use ChartaVacua\Kernel\Lifecycle\ComponentState;
+use ChartaVacua\Kernel\Lifecycle\ComponentStateStore;
 use ChartaVacua\Kernel\Lifecycle\JsonFileComponentStateStore;
 use ChartaVacua\Kernel\Lifecycle\LifecycleErrorCode;
 use ChartaVacua\Kernel\Lifecycle\LifecycleException;
+use ChartaVacua\Kernel\Lifecycle\StateErrorCode;
+use ChartaVacua\Kernel\Lifecycle\StateException;
 use ChartaVacua\Kernel\Module\ManifestErrorCode;
 use ChartaVacua\Tests\Fixtures\Kernel\FixedClock;
 use ChartaVacua\Tests\Fixtures\Kernel\Sandbox;
@@ -135,5 +139,74 @@ final class ComponentLifecycleTest extends TestCase
         self::assertFalse($this->lifecycle->canTransition('charta/core-x', ComponentState::Discovered));
         $this->lifecycle->discover('acme/a');
         self::assertTrue($this->lifecycle->canTransition('acme/a', ComponentState::Validated));
+    }
+
+    #[Test]
+    public function interleavedWritersConflictAndTheFirstWriteIsKept(): void
+    {
+        $other = new ComponentLifecycle(new JsonFileComponentStateStore($this->sandbox->stateDir()), new FixedClock(), []);
+        $this->lifecycle->discover('acme/a');
+        $this->lifecycle->validate('acme/a');
+        $this->lifecycle->install('acme/a');
+
+        // A reads "installed"; B enables and disables in the meantime; A then writes from the stale read.
+        $stale = new class ($this->store) implements ComponentStateStore {
+            public ?\Closure $beforeSave = null;
+
+            public function __construct(private readonly ComponentStateStore $inner) {}
+
+            public function all(): array
+            {
+                return $this->inner->all();
+            }
+
+            public function get(string $id): ?ComponentRecord
+            {
+                return $this->inner->get($id);
+            }
+
+            public function save(ComponentRecord $record): void
+            {
+                $this->inner->save($record);
+            }
+
+            public function compareAndSave(ComponentRecord $record, ?ComponentState $expected): void
+            {
+                if ($this->beforeSave !== null) {
+                    ($this->beforeSave)();
+                }
+                $this->inner->compareAndSave($record, $expected);
+            }
+        };
+        $stale->beforeSave = static fn() => $other->enable('acme/a');
+        $a = new ComponentLifecycle($stale, new FixedClock(), []);
+
+        try {
+            $a->uninstall('acme/a');
+            self::fail('Expected a conflict.');
+        } catch (StateException $e) {
+            self::assertSame(StateErrorCode::Conflict, $e->errorCode());
+        }
+        self::assertSame(ComponentState::Enabled, $this->state('acme/a'));
+    }
+
+    #[Test]
+    public function compareAndSaveChecksTheExpectedState(): void
+    {
+        $record = static fn(ComponentState $s): ComponentRecord => new ComponentRecord('acme/a', $s, null, new FixedClock()->now());
+
+        $this->store->compareAndSave($record(ComponentState::Discovered), null);
+        $this->store->compareAndSave($record(ComponentState::Validated), ComponentState::Discovered);
+        self::assertSame(ComponentState::Validated, $this->state('acme/a'));
+
+        foreach ([null, ComponentState::Discovered] as $wrong) {
+            try {
+                $this->store->compareAndSave($record(ComponentState::Installed), $wrong);
+                self::fail('Expected a conflict.');
+            } catch (StateException $e) {
+                self::assertSame('kernel.state.conflict', $e->errorCode()->value);
+            }
+        }
+        self::assertSame(ComponentState::Validated, $this->state('acme/a'));
     }
 }

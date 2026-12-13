@@ -20,4 +20,9 @@ enum LifecycleErrorCode: string implements ErrorCode
     case FatalError = 'kernel.lifecycle.fatal_error';
     case StaleMarker = 'kernel.lifecycle.stale_marker';
     case DependencySuspended = 'kernel.lifecycle.dependency_suspended';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

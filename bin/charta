@@ -1,0 +1,16 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Command line entrypoint (ADR-022 section 5): `bin/charta <command> [arguments] [--options]`.
+
+if (PHP_SAPI !== 'cli') {
+    exit(1);
+}
+
+$factory = require dirname(__DIR__) . '/bootstrap/application.php';
+$application = $factory(dirname(__DIR__), array_map('strval', getenv()));
+
+/** @var list<string> $argv */
+exit($application->runCli(array_slice($argv, 1), STDOUT, STDERR));

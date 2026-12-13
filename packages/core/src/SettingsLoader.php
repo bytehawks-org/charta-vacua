@@ -1,0 +1,74 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChartaVacua\Core;
+
+use ChartaVacua\I18n\LocaleTag;
+use ChartaVacua\Kernel\Configuration\ConfigErrorCode;
+use ChartaVacua\Kernel\Configuration\ConfigLoader;
+use ChartaVacua\Kernel\Configuration\Configuration;
+use ChartaVacua\Kernel\Configuration\ConfigViolation;
+use ChartaVacua\Kernel\Configuration\InvalidConfiguration;
+use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
+
+/**
+ * Loads `config/charta.json` (optional) and the environment, then adds the
+ * checks the kernel schema cannot make (see {@see KernelConfigSchema}):
+ * a relative `kernel.state_dir` is resolved against the project root, and
+ * the locale settings must be valid BCP 47 tags with the default among the
+ * supported ones.
+ */
+final class SettingsLoader
+{
+    /** Configuration file, relative to the project root. */
+    public const string FILE = 'config/charta.json';
+
+    private function __construct() {}
+
+    /**
+     * @param array<string, string> $env
+     *
+     * @throws InvalidConfiguration with codes and key names only, never values
+     */
+    public static function load(string $projectRoot, array $env): Settings
+    {
+        $file = $projectRoot . '/' . self::FILE;
+        $config = (new ConfigLoader())->load(
+            KernelConfigSchema::create(),
+            is_file($file) ? $file : null,
+            $env,
+        );
+
+        $default = LocaleTag::tryFrom($config->string(KernelConfigSchema::DEFAULT_LOCALE));
+        if ($default === null) {
+            throw new InvalidConfiguration([self::invalid($config, KernelConfigSchema::DEFAULT_LOCALE)]);
+        }
+        $supported = [];
+        foreach ($config->stringList(KernelConfigSchema::SUPPORTED_LOCALES) as $raw) {
+            $tag = LocaleTag::tryFrom($raw);
+            if ($tag === null) {
+                throw new InvalidConfiguration([self::invalid($config, KernelConfigSchema::SUPPORTED_LOCALES)]);
+            }
+            $supported[] = $tag;
+        }
+        if (!in_array($default->value, array_map(static fn(LocaleTag $t): string => $t->value, $supported), true)) {
+            throw new InvalidConfiguration([self::invalid($config, KernelConfigSchema::DEFAULT_LOCALE)]);
+        }
+
+        $stateDir = $config->string(KernelConfigSchema::STATE_DIR);
+
+        return new Settings(
+            str_starts_with($stateDir, '/') ? rtrim($stateDir, '/') : $projectRoot . '/' . $stateDir,
+            $config->int(KernelConfigSchema::MARKER_TTL),
+            $default,
+            $supported,
+            $config->int(KernelConfigSchema::MAX_BODY_BYTES),
+        );
+    }
+
+    private static function invalid(Configuration $config, string $key): ConfigViolation
+    {
+        return new ConfigViolation(ConfigErrorCode::NotAllowed, $key, $config->source($key));
+    }
+}

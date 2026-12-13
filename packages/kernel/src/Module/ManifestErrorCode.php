@@ -26,4 +26,9 @@ enum ManifestErrorCode: string implements ErrorCode
     case UnsupportedManifestVersion = 'kernel.manifest.unsupported_manifest_version';
     case KindNotSupported = 'kernel.manifest.kind_not_supported';
     case SelfDependency = 'kernel.manifest.self_dependency';
+
+    public function owner(): string
+    {
+        return 'charta/core';
+    }
 }

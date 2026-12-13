@@ -1,0 +1,7 @@
+{
+  "catalog": 1,
+  "locale": "it-IT",
+  "messages": {
+    "regional": "Ciao {name}, da IT."
+  }
+}
