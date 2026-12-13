@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Kernel\Configuration;
 
+use ChartaVacua\Kernel\Error\KernelException;
+
 /**
  * Raised when the configuration is invalid. It carries every violation found,
  * so an operator can fix all problems in one pass (fail fast, but complete).
@@ -11,7 +13,7 @@ namespace ChartaVacua\Kernel\Configuration;
  * The message has one line per violation with code, key and source. It never
  * contains a value, secret or not, because messages reach logs and consoles.
  */
-final class InvalidConfiguration extends \RuntimeException
+final class InvalidConfiguration extends KernelException
 {
     /**
      * @param list<ConfigViolation> $violations at least one violation
@@ -27,6 +29,10 @@ final class InvalidConfiguration extends \RuntimeException
                 $violation->source->value ?? 'none',
             );
         }
-        parent::__construct(implode("\n", $lines));
+        parent::__construct(
+            ConfigErrorCode::Invalid,
+            implode("\n", $lines),
+            ['violations' => count($violations)],
+        );
     }
 }

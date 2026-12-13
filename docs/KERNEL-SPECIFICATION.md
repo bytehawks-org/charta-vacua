@@ -61,7 +61,9 @@ packages/
     Bootstrap/
     Configuration/
     Container/
+    Error/
     Lifecycle/
+    Module/
     Registry/
     Events/
   http/src/
@@ -98,8 +100,10 @@ Configuration: versioned defaults, installation configuration, environment overr
 
 - A failure of a core module is fatal. The kernel serves no partial application and enters the administrative recovery mode. Recovery is a separate administrative mode, never an anonymous endpoint.
 - A `\Throwable` thrown by a non-core component during register or boot sets it to Failed. The kernel rolls back its registry contributions and continues the boot without it. Components that depend on it are suspended.
-- Uncatchable fatal errors are handled with a boot marker. The kernel records which component it is booting. The next request quarantines the component named by a stale marker.
+- Uncatchable fatal errors are handled with a boot marker. The kernel records which component it is booting. The next request quarantines the component named by a stale marker. ADR-020 §6 makes a shutdown handler the primary path; the marker is the fallback for crashes that skip shutdown functions.
 - A compatibility mismatch with the installed core or a dependency sets Incompatible. The kernel reads only declared metadata for this check.
+
+The component states are stored by a `ComponentStateStore` port. In M0 the adapter is one JSON file, `components.json`, in a state directory that the caller provides. A database adapter replaces it in M1. The port and file format are defined in [ADR-020 §7](adr/ADR-020-kernel-contracts-m0.md#7-component-state-store-m0).
 
 Scopes: singleton for the lifetime of the kernel instance, request for request data, transient only when useful. Persistent workers (job workers, long-running PHP runtimes) reset context, transactions and request-scoped references between requests and jobs, and do not assume a process restart. No mutable global container.
 
@@ -140,11 +144,13 @@ interface LifecycleHooks
 }
 ```
 
-`ModuleRegistration`, `ModuleContext` and `LifecycleContext` are ports still to be defined. They must not expose the container, connections or secrets indiscriminately. The composition root can use PSR-11, and must not pass it to domain entities. Modules have no shutdown hook. The kernel releases its own resources at shutdown, and `ResetsState` covers state between requests.
+`ModuleRegistration` and `ModuleContext` are defined in [ADR-020 §3](adr/ADR-020-kernel-contracts-m0.md#3-module-contracts) and implemented in M0. They do not expose the container, connections or secrets. `ModuleContext::service()` resolves only the module's own services and public services of its declared dependencies. `LifecycleContext` and `LifecycleHooks` are not implemented in M0; they arrive with migrations (M1) and the extension lifecycle (M5). The composition root can use PSR-11, and must not pass it to domain entities. Modules have no shutdown hook. The kernel releases its own resources at shutdown, and `ResetsState` covers state between requests.
 
 ## 5. Modules and extensions
 
 A declarative JSON manifest (`module.json`, `extension.json`) declares a namespaced ID, version, kind, entrypoint, dependencies, compatibility, contributions, required permissions, database capabilities and personal data categories. The final format is defined by ADR-003 and ADR-008. Schema validation and dependency resolution run without executing the package. The core reserves its namespaces. Collisions are rejected, never resolved by silent overwrite.
+
+M0 implements manifest version 1 as defined in [ADR-020 §4–§5](adr/ADR-020-kernel-contracts-m0.md#4-manifest-v1-modulejson). Version 1 accepts only `kind: "module"` and rejects unknown keys. Its `requires` map uses Composer constraint semantics (`composer/semver`). The `charta/` vendor is reserved for core modules, and the composition root lists them. The kernel does not scan directories yet. The caller passes the manifest paths. A new non-core manifest moves from Discovered to Validated and runs only after an explicit `install` and `enable`.
 
 ```mermaid
 stateDiagram-v2
@@ -215,9 +221,9 @@ PSR-3 structured logs, correlation ID, redaction of secrets and personal data; o
 | ID | Check |
 | --- | --- |
 | K01 | Reproducible HTTP and CLI bootstrap; invalid configuration fails safely |
-| K02 | Circular dependencies, duplicate IDs and incompatible versions are rejected |
+| K02 | Circular dependencies, duplicate IDs and incompatible versions are rejected. **M0: implemented.** For non-core components, cycles, duplicate IDs and missing dependencies exclude the affected components. An unsatisfied version constraint sets the component to Incompatible. A duplicate or unavailable core ID stops the boot (ADR-020 §5). |
 | K03 | Disabled, failed and incompatible components execute no contributions; CLI recovery verified |
-| K04 | The container is not reachable from domain models; no circular dependencies |
+| K04 | The container is not reachable from domain models; no circular dependencies. **M0: implemented at kernel level.** Circular resolution fails with `kernel.container.circular_dependency`, and `ModuleContext` exposes only `service()`. Domain models do not exist yet. |
 | K05 | Generated HTTP contract and Swagger validated; errors without sensitive information |
 | K06 | RBAC deny by default and server-side checks; the pre-auth slice is not public |
 | K07 | JSON catalogs verified, duplicate keys rejected, fallback and plurals tested |
@@ -225,7 +231,7 @@ PSR-3 structured logs, correlation ID, redaction of secrets and personal data; o
 | K09 | No direct access to core repositories from public extension contracts |
 | K10 | Core and custom shortcodes tested with malicious input and disabling |
 | K11 | Preview and publish tests; semantic renderer parity on fixtures |
-| K12 | A throwing or fatal-erroring non-core component is quarantined and the application keeps serving requests |
+| K12 | A throwing or fatal-erroring non-core component is quarantined and the application keeps serving requests. **M0: implemented at kernel level.** A throwing or fatal non-core component is marked Failed, and the boot completes without it. Child-process tests cover the fatal and SIGKILL paths. Request serving needs an HTTP entrypoint, which is not in M0. |
 | K13 | Jobs run through cron, pseudo-cron and worker triggers with idempotent handlers and locks |
 
 Milestones follow the [Foundation roadmap](CHARTA-VACUA-FOUNDATION-v0.3.md#12-incremental-roadmap-and-definition-of-done). For the kernel: M0 delivers bootstrap, configuration, container, registry, lifecycle with fault isolation (K01–K04, K07, K12) and CI. M1 delivers the content slice with CLI, local API, i18n and generated OpenAPI (K05). M2 delivers security, identity, RBAC and SSO (K06). M3 delivers jobs (K13). M4 delivers the frontends (K11). M5 delivers the extension lifecycle, custom functions and shortcodes (K09, K10). Do not implement the whole table before validating the first slice.

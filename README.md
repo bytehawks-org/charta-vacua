@@ -3,6 +3,15 @@ Charta Vacua: an experimental open-source CMS framework. Inspired by WordPress. 
 
 Status: Early development (milestone M0). Not usable yet.
 
+## Kernel
+
+The kernel (`packages/kernel/src`) is a library. It has no HTTP or CLI entrypoint and no composition root yet, so it runs only under tests. Implemented in M0 ([ADR-020](docs/adr/ADR-020-kernel-contracts-m0.md)):
+
+- **Errors:** `ErrorCode` enums and `KernelException`, with stable codes such as `kernel.container.circular_dependency`.
+- **Container:** PSR-11 container with singleton, request and transient scopes. Explicit factories only; no autowiring.
+- **Manifests:** `module.json` version 1, parsed with strict JSON. Only `kind: module` is accepted. Discovery and dependency resolution never execute module code.
+- **Lifecycle:** component states in a JSON store under a state directory that the caller provides. A failing non-core component is marked Failed and boot continues without it. A failing core component stops the boot with `kernel.lifecycle.core_failed`.
+
 ## Documentation
 
 - [Foundation v0.3](docs/CHARTA-VACUA-FOUNDATION-v0.3.md): requirements and architecture.

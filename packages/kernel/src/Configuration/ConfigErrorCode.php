@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Kernel\Configuration;
 
+use ChartaVacua\Kernel\Error\ErrorCode;
+
 /**
  * Stable, language-independent configuration error codes.
  */
-enum ConfigErrorCode: string
+enum ConfigErrorCode: string implements ErrorCode
 {
     case UnknownKey = 'kernel.config.unknown_key';
     case InvalidKey = 'kernel.config.invalid_key';
@@ -17,4 +19,6 @@ enum ConfigErrorCode: string
     case OutOfRange = 'kernel.config.out_of_range';
     case FileNotFound = 'kernel.config.file_not_found';
     case NotAnObject = 'kernel.config.not_an_object';
+    /** Aggregate code of {@see InvalidConfiguration}; per-violation codes are in its violations. */
+    case Invalid = 'kernel.config.invalid';
 }
