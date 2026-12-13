@@ -129,7 +129,7 @@ final class RepositoryCatalogsTest extends TestCase
 
     /**
      * Every enum implementing ErrorCode whose owner is `charta/core` and that
-     * lives in the kernel, i18n, http or cli package.
+     * lives in the kernel, i18n, http, cli or openapi package.
      *
      * @return list<ErrorCode>
      */
@@ -140,6 +140,7 @@ final class RepositoryCatalogsTest extends TestCase
             ...self::files(self::root() . '/packages/i18n/src/*.php'),
             ...self::files(self::root() . '/packages/http/src/*.php'),
             ...self::files(self::root() . '/packages/cli/src/*.php'),
+            ...self::files(self::root() . '/packages/openapi/src/*.php'),
         ];
         $codes = [];
         foreach ($files as $file) {
@@ -149,6 +150,7 @@ final class RepositoryCatalogsTest extends TestCase
                 'kernel' => 'ChartaVacua\\Kernel\\' . str_replace(['/', '.php'], ['\\', ''], explode('/', $relative, 3)[2]),
                 'i18n' => 'ChartaVacua\\I18n\\' . basename($file, '.php'),
                 'cli' => 'ChartaVacua\\Cli\\' . basename($file, '.php'),
+                'openapi' => 'ChartaVacua\\OpenApi\\' . basename($file, '.php'),
                 default => 'ChartaVacua\\Http\\' . basename($file, '.php'),
             };
             if (!enum_exists($class) || !is_subclass_of($class, ErrorCode::class)) {

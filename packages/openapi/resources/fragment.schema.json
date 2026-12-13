@@ -1,0 +1,45 @@
+{
+  "$id": "urn:charta-vacua:openapi:fragment:1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Charta Vacua OpenAPI fragment, envelope version 1 (ADR-010 revision 2)",
+  "type": "object",
+  "required": ["fragment", "owner"],
+  "additionalProperties": false,
+  "properties": {
+    "fragment": { "const": 1 },
+    "owner": { "type": "string", "pattern": "^[a-z][a-z0-9-]*/[a-z][a-z0-9-]*$", "maxLength": 128 },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": { "name": { "type": "string", "minLength": 1 } }
+      }
+    },
+    "paths": {
+      "type": "object",
+      "propertyNames": { "pattern": "^/" },
+      "additionalProperties": { "type": "object" }
+    },
+    "components": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "schemas": { "$ref": "#/$defs/componentMap" },
+        "responses": { "$ref": "#/$defs/componentMap" },
+        "parameters": { "$ref": "#/$defs/componentMap" },
+        "requestBodies": { "$ref": "#/$defs/componentMap" },
+        "headers": { "$ref": "#/$defs/componentMap" },
+        "examples": { "$ref": "#/$defs/componentMap" },
+        "securitySchemes": { "$ref": "#/$defs/componentMap" }
+      }
+    }
+  },
+  "$defs": {
+    "componentMap": {
+      "type": "object",
+      "propertyNames": { "pattern": "^[a-zA-Z0-9._-]+$" },
+      "additionalProperties": { "type": ["object", "boolean"] }
+    }
+  }
+}

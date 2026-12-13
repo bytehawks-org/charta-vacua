@@ -174,7 +174,7 @@ See [ADR-018](adr/ADR-018-data-policy.md). A configurable policy model defines r
 
 The editorial domain supports declarative content types, typed and validated fields, stable identifiers, slugs and URLs, revisions, drafts, publishing, taxonomies, relations and media. It is **locale-aware from the first migration**: each item has a locale, and translations share a translation group ([ADR-015](adr/ADR-015-i18n.md)). The relational model holds identity, constraints and main relations. Structured JSON payloads are used for extension data where appropriate. Neither indiscriminate EAV nor unconstrained monolithic JSON documents.
 
-The canonical document format is versioned, documented and independent of any editor ([ADR-006](adr/README.md), not drafted). A block-based JSON format is the proposal, to be validated by an RFC. HTML is a derived representation, with sanitization and contextual escaping. Import, export, round-trip and unknown blocks are handled without silent loss. Content documents, layout documents, design tokens and assets are separate from the start. Search and indexing are adapters.
+The canonical document format is versioned, documented and independent of any editor ([ADR-006](adr/ADR-006-canonical-content-format.md), accepted in part). It is a block-based JSON format with typed attributes and marks; the block and mark catalogues are open points for M1. HTML is a derived representation, with sanitization and contextual escaping. Import, export, round-trip and unknown blocks are handled without silent loss. Content documents, layout documents, design tokens and assets are separate from the start. Search and indexing are adapters.
 
 ## 7. Modules, plugins and themes
 
@@ -228,7 +228,7 @@ Authenticated draft preview, cache keys that depend on identity and permissions,
 
 ### 8.1 Swagger / OpenAPI
 
-See [ADR-010](adr/ADR-010-openapi.md). The OpenAPI document is **generated**. Modules own fragments next to their HTTP code. A build step assembles and validates them into `docs/api/openapi.yaml`. That file is committed for review, and CI fails when it is out of date. The machine-readable document and Swagger UI are served under paths to be confirmed. Schemas, examples, errors, pagination, security schemes and stable `operationId` values are required. No public route without a documented operation. CI runs conformance tests between the document and the implementation, and detects breaking changes. SDK generation is optional. Admin documentation is protected by configuration. No persistent tokens, no examples with secrets, and no unintended mutating calls in production.
+See [ADR-010](adr/ADR-010-openapi.md). The OpenAPI document is **generated**. Modules own fragments next to their HTTP code. A build step assembles and validates them into `docs/api/openapi.json` (JSON, not YAML; OpenAPI 3.1). That file is committed for review, and CI fails when it is out of date. The machine-readable document is served at `/api/openapi.json` and Swagger UI at `/api/docs` (M2, with access control). Schemas, examples, errors, pagination, security schemes and stable `operationId` values are required. No public route without a documented operation. CI runs conformance tests between the document and the implementation, and detects breaking changes. SDK generation is optional. Admin documentation is protected by configuration. No persistent tokens, no examples with secrets, and no unintended mutating calls in production.
 
 ### 8.2 Block editor and Full Site Visual Editor
 
@@ -251,7 +251,7 @@ Output quality: semantic and accessible HTML, deduplicated and scoped CSS, desig
 
 ## 9. Security and observability
 
-Threat model before identity and plugins (M0). Deny by default, RBAC with object-level authorization, authentication with native primitives and maintained libraries, CSRF protection for cookie sessions, restrictive CORS, rate limiting, session rotation, secure cookies, secrets outside the repository, parameterized queries and allowlists for dynamic SQL identifiers. Uploads with limits, verified MIME types and non-executable storage; HTML sanitization and contextual escaping. Protection against SSRF, path traversal, XSS, SQL injection and supply chain attacks. Logs and audit trails without secrets or unnecessary personal data. Vulnerability policy ([`SECURITY.md`](../SECURITY.md)), SBOM and dependency scanning. Independent review before a stable release.
+Threat model before identity and plugins (M0): [`THREAT-MODEL.md`](THREAT-MODEL.md). Deny by default, RBAC with object-level authorization, authentication with native primitives and maintained libraries, CSRF protection for cookie sessions, restrictive CORS, rate limiting, session rotation, secure cookies, secrets outside the repository, parameterized queries and allowlists for dynamic SQL identifiers. Uploads with limits, verified MIME types and non-executable storage; HTML sanitization and contextual escaping. Protection against SSRF, path traversal, XSS, SQL injection and supply chain attacks. Logs and audit trails without secrets or unnecessary personal data. Vulnerability policy ([`SECURITY.md`](../SECURITY.md)), SBOM and dependency scanning. Independent review before a stable release.
 
 ### 9.1 RBAC and authentication
 
@@ -348,7 +348,7 @@ charta-vacua/
 │   ├── rfc/
 │   ├── archive/
 │   └── api/
-│       └── openapi.yaml       # generated
+│       └── openapi.json       # generated
 ├── deployments/
 │   ├── php-fpm/
 │   ├── docker/

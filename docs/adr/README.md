@@ -19,11 +19,11 @@ Each ADR records one decision, its context and its consequences. An ADR is bindi
 | [ADR-003](ADR-003-module-lifecycle.md) | Module and extension lifecycle | Accepted (partial) | R03, R09 |
 | [ADR-004](ADR-004-persistence-transactions-migrations.md) | Persistence, transactions and schema migrations | Accepted (partial) | R02, R08, R09 |
 | ADR-005 | Multisite and multitenant topology | Not drafted (post-1.0) | R07 |
-| ADR-006 | Canonical content document format | Not drafted (M0) | R05, R14 |
+| [ADR-006](ADR-006-canonical-content-format.md) | Canonical content document format | Accepted (partial) | R05, R14 |
 | [ADR-007](ADR-007-identity-authentication-rbac.md) | Identity, authentication and RBAC | Accepted (partial) | R11, R12 |
 | [ADR-008](ADR-008-extension-trust-distribution.md) | Extension trust model, packaging and distribution | Accepted (partial) | R03, R09 |
-| ADR-009 | Hosting profiles, packaging and core updates | Not drafted (M0) | R02 |
-| [ADR-010](ADR-010-openapi.md) | OpenAPI contract and Swagger UI | Accepted (partial) | R01 |
+| [ADR-009](ADR-009-hosting-profiles-updates.md) | Hosting profiles, packaging and core updates | Accepted (partial) | R02 |
+| [ADR-010](ADR-010-openapi.md) | OpenAPI contract and Swagger UI (revision 2) | Accepted (partial) | R01 |
 | [ADR-011](ADR-011-identifiers.md) | Identifiers: UUID and BIGINT | Accepted (partial) | R08 |
 | [ADR-012](ADR-012-ownership-deletion.md) | Data ownership, foreign keys and deletion | Accepted (partial) | R09 |
 | [ADR-013](ADR-013-custom-functions-shortcodes.md) | Custom functions and shortcodes | Accepted (partial) | R03, R04 |

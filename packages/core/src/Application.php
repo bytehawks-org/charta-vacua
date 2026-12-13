@@ -42,6 +42,8 @@ use ChartaVacua\Kernel\Module\InvalidManifest;
 use ChartaVacua\Kernel\Module\ManifestDiscovery;
 use ChartaVacua\Kernel\Module\ManifestParser;
 use ChartaVacua\Kernel\Registry\RegistrySet;
+use ChartaVacua\OpenApi\DocumentGenerator;
+use ChartaVacua\OpenApi\GenerateCommand;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -167,6 +169,10 @@ final class Application
     public function runCli(array $argv, $stdout, $stderr): int
     {
         $name = $argv[0] ?? 'list';
+        if ($name === 'openapi:generate') {
+            // Like /healthz and the configuration error path, it needs no configuration and boots no module (ADR-010, ADR-022).
+            return $this->runOpenApiCli($argv, $stdout, $stderr);
+        }
         try {
             $settings = SettingsLoader::load($this->projectRoot, $this->env);
         } catch (InvalidConfiguration $e) {
@@ -189,7 +195,7 @@ final class Application
 
                 return $this->bootFailure($e, $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale));
             }
-            $recovery = $this->recoveryCommands($settings);
+            $recovery = [...$this->recoveryCommands($settings), $this->openApiCommand()];
             $commands = [...$recovery, ...$this->acceptedModuleCommands($recovery, $runtime->moduleCommands)];
 
             return (new CliApplication($commands))->run($argv, $this->output($stdout, $stderr, $runtime->translator, $locale));
@@ -199,6 +205,28 @@ final class Application
 
             return ExitCode::Failure->value;
         }
+    }
+
+    /**
+     * Runs `openapi:generate` without configuration. The output locale comes
+     * from the environment; the default is English.
+     *
+     * @param list<string> $argv
+     * @param resource $stdout
+     * @param resource $stderr
+     */
+    private function runOpenApiCli(array $argv, $stdout, $stderr): int
+    {
+        $en = LocaleTag::fromString('en');
+        $translator = new MessageFormatTranslator(new CatalogRepository(new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()])), $en);
+        $output = $this->output($stdout, $stderr, $translator, LocaleResolver::resolve($this->env, $en));
+
+        return (new CliApplication([$this->openApiCommand()]))->run($argv, $output);
+    }
+
+    private function openApiCommand(): GenerateCommand
+    {
+        return new GenerateCommand(new DocumentGenerator($this->corePackages()), $this->projectRoot);
     }
 
     /**

@@ -22,7 +22,7 @@ Read [`docs/CHARTA-VACUA-FOUNDATION-v0.3.md`](docs/CHARTA-VACUA-FOUNDATION-v0.3.
 | GR-006 | Core data is accessed through authorized application contracts; extensions own separate tables and migrations in the shared database. A transaction never spans owners; cross-owner consistency uses the outbox (ADR-012). |
 | GR-007 | No FK from core to extensions; cross-owner physical FK requires approved ADR and controlled lifecycle. |
 | GR-008 | Use UUID for globally stable entities and BIGINT identity for appropriate internal entities; do not choose format per convenience. |
-| GR-009 | No public HTTP API change without updated OpenAPI fragments, a regenerated `docs/api/openapi.yaml` and Swagger compatibility tests. Never edit the generated document by hand (ADR-010). |
+| GR-009 | No public HTTP API change without updated OpenAPI fragments, a regenerated `docs/api/openapi.json` and Swagger compatibility tests. Never edit the generated document by hand (ADR-010). |
 | GR-010 | Default-deny RBAC and server-side authorization; local authentication, OIDC and SAML through maintained components. |
 | GR-011 | No arbitrary PHP execution from CMS content, shortcodes, media uploads or a web editor. Extension package installation from the admin UI is the only controlled exception, with the safeguards of ADR-008. |
 | GR-012 | Support custom functions, plugins, themes and core/custom shortcodes through explicit registries and contracts. A failing or incompatible non-core component is quarantined and never breaks the application (ADR-003). |

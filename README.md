@@ -19,6 +19,7 @@ A non-core module contributes its catalog directory through the registry `i18n.c
 
 - [Foundation v0.3](docs/CHARTA-VACUA-FOUNDATION-v0.3.md): requirements and architecture.
 - [ADR index](docs/adr/README.md): architecture decisions and their status.
+- [Threat model](docs/THREAT-MODEL.md): assets, trust boundaries and required controls (M0).
 - [Contributing](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md): contribution and engineering rules.
 - [Security policy](SECURITY.md): how to report vulnerabilities.
 - [Roadmap](ROADMAP.md): MVP criteria and postponed requests.
@@ -125,7 +126,7 @@ Both entrypoints call the same composition root, `bootstrap/application.php`. It
 
 ### Run locally
 
-The `web` service in `compose.yaml` serves `public/` with the PHP built-in server on `127.0.0.1:8080`. It is for local development only. It is not a production server; the production hosting profile is open (ADR-009, not in the repository yet).
+The `web` service in `compose.yaml` serves `public/` with the PHP built-in server on `127.0.0.1:8080`. It is for local development only. It is not a production server. The hosting profiles are defined in [ADR-009](docs/adr/ADR-009-hosting-profiles-updates.md); none is implemented in the repository yet.
 
 ```sh
 # Build the PHP 8.5 image once (the web service uses the same image).
@@ -206,6 +207,28 @@ podman compose run --rm php85 php bin/charta component:list
 ### Extensions (M0)
 
 An extension is one directory with a manifest: `extensions/<name>/module.json`. Only this level is scanned. Discovery reads the JSON manifest and never runs code from the extension. A new extension is `validated`. To use it, run `component:install <id>`, then `component:enable <id>`, and then the next HTTP request or CLI run boots it.
+
+## OpenAPI
+
+The HTTP contract is a generated OpenAPI 3.1 document, `docs/api/openapi.json` ([ADR-010](docs/adr/ADR-010-openapi.md), revision 2). Do not edit it by hand. The pipeline is implemented in `packages/openapi`.
+
+```sh
+# Regenerate the document (writes docs/api/openapi.json).
+podman compose run --rm php85 php bin/charta openapi:generate
+# Exit 1 with openapi.output.out_of_date when the committed file differs; nothing is written.
+podman compose run --rm php85 php bin/charta openapi:generate --check
+```
+
+The command accepts `--output=<path>` (a relative path is taken from the repository root). It reads the manifests only; it does not boot modules or need `config/charta.json`.
+
+- **Fragments.** Each module keeps its fragments in `openapi/*.json` next to its `module.json`. The core module is `packages/kernel`, so its fragment is `packages/kernel/openapi/core.json`. A fragment is strict JSON (no YAML), at most 256 KiB, and a module may have at most 64 fragment files.
+- **Envelope.** A fragment has `fragment: 1`, `owner` (must equal the module ID in the same module root), `tags`, `paths` and `components`. Unknown top-level keys are rejected. The generator owns `openapi`, `info`, `jsonSchemaDialect` and key order.
+- **Uniqueness and references.** A path and method, an `operationId`, a tag and a component name may each exist once in the document; a collision names both owners and nothing is merged. A fragment may reference its own components and the `charta/core` components. Any other cross-owner or external `$ref` is an error.
+- **Errors.** Every operation declares a `default` response that references the core problem response (`application/problem+json`, RFC 9457).
+- **Adding a route.** Add the operation to a fragment in the same change as the route. The route coverage test compares the routes in `http.routes` with the documented operations, in both directions, and fails for an undocumented route. Only `charta/core` may set `x-charta-preboot: true`, which marks an operation answered before routing (`/healthz`).
+- **Validation.** The document is checked offline against the official OpenAPI 3.1 schemas bundled in `packages/openapi/resources` (hashes in its `README.md`), using `opis/json-schema`. The tests also compare the committed file byte for byte with a fresh generation and check the observed responses of the core routes.
+
+The M0 document covers the modules of the core distribution only. Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are planned for M2.
 
 ## License
 

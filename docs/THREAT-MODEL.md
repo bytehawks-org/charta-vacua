@@ -1,0 +1,181 @@
+# Charta Vacua — Threat Model
+
+**Version:** 0.1 draft — 2026-12-13
+**Status:** Accepted (v0.1, 2026-12-13). Reviewed again before M2 (identity) and M5 (extensions) start.
+**Method:** STRIDE per trust boundary, followed by required controls with evidence.
+
+The Foundation (§9) requires a threat model before identity and plugins. This document covers the M0 code as it exists, and the surfaces that M1–M5 add. It is reviewed at the start of every milestone and when a trust boundary changes. Each control has an ID (`TM-nn`) so that tests, ADRs and reviews can refer to it.
+
+## 1. Scope and assumptions
+
+In scope: the backend (kernel, modules, HTTP and CLI entrypoints), the database, file storage, jobs, the extension lifecycle, Studio and the public frontend as API clients, and the release and dependency supply chain.
+
+Assumptions:
+
+- **In-process extensions are trusted code** (ADR-008, `SECURITY.md`). A malicious plugin installed by an administrator is outside the threat model. The model still limits what a **faulty** extension can break (ADR-003).
+- The operating system, PHP runtime, web server and PostgreSQL are patched and configured by the operator according to the hosting profile (ADR-009). The shared hosting profile has reduced protection.
+- TLS is terminated by the web server or the ingress. The application treats `http` deployments as development only.
+- Single-site and single-tenant (R07). Tenant isolation threats are out of scope until ADR-005.
+
+## 2. Assets
+
+| ID | Asset | Why it matters |
+| --- | --- | --- |
+| A1 | Published and draft content, revisions | Integrity and availability of the publication; drafts are confidential |
+| A2 | Accounts, credentials, sessions, SSO links (M2) | Account takeover gives the account's privileges |
+| A3 | Role and permission assignments (M2) | Privilege escalation |
+| A4 | Personal data of users and subscribers | GDPR obligations (ADR-018) |
+| A5 | Configuration and secrets (database credentials, SSO keys) | Full compromise |
+| A6 | Code: core, extensions, vendor | Code execution |
+| A7 | Component state, boot markers, migrations journal | Availability; wrong state can disable components or the site |
+| A8 | Media and stored files | Integrity; an executable upload gives code execution |
+| A9 | Audit trail and logs | Accountability; logs can leak secrets or personal data |
+| A10 | Release artifacts and dependency graph | Supply-chain compromise of every deployment |
+
+## 3. Actors
+
+| Actor | Trust |
+| --- | --- |
+| Anonymous visitor | Untrusted |
+| Authenticated user (reader, author, editor) | Trusted for their permissions only |
+| Administrator | Trusted for configuration and extension installation |
+| Operator (shell, deployment, database) | Trusted |
+| In-process extension | Trusted code, but possibly faulty |
+| External identity provider (M2) | Trusted for assertions it signs, for its own users only |
+| Dependency maintainers and package registries | Partially trusted; verified by lock files, audit and checksums |
+| External attacker on the network | Untrusted |
+
+## 4. Trust boundaries and data flows
+
+```text
+          Internet                     │ web server / ingress │           PHP process            │  storage
+ visitor ─HTTP──► TB1 ──► public/index.php ──► pipeline ──► module handlers ──► TB4 ──► PostgreSQL
+ Studio  ─HTTP──►                         (correlation, locale,        │                 TB5 ──► var/, storage/
+                                           error, body limit, routing) │
+ IdP     ─redirect/assertion─► TB2 (M2) ──────────────────────────────►│
+ operator ─shell─► TB3 ──► bin/charta ─────────────────────────────────┘
+ admin   ─package upload─► TB6 (M5) ──► staging ──► validation ──► atomic swap ──► extensions/
+ maintainer ─release─► TB7 ──► archives, image, SBOM ──► operators
+ Composer/registry ─dependencies─► TB7
+```
+
+| ID | Boundary | Crossing data |
+| --- | --- | --- |
+| TB1 | Network → HTTP entrypoint | Requests from anyone |
+| TB2 | Identity provider → application (M2) | Redirects, tokens, assertions |
+| TB3 | Shell → CLI | Commands of the operator |
+| TB4 | Application → database | SQL with parameters |
+| TB5 | Application → file system | State, markers, cache, logs, media |
+| TB6 | Admin UI → code directory (M5) | Extension packages |
+| TB7 | Supply chain → deployment | Dependencies, release artifacts |
+| TB8 | Core → extension (in process) | Registrations, hooks, contracts |
+
+## 5. Threats and controls
+
+Status: **M0** means implemented and tested now. A milestone name means required by that milestone. Evidence names the test or the ADR that proves the control.
+
+### TB1 — HTTP entrypoint
+
+| Threat (STRIDE) | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| Information disclosure through error pages (I) | RFC 9457 problem+json with a stable code and a localized title; no message, trace or path; anonymous 503 always says `kernel.unavailable` | TM-01 | M0 | HTTP error mapping tests with a throwing handler (ADR-022) |
+| Information disclosure through server headers (I) | `expose_php=0` in the dev server; hosting profiles require it | TM-02 | M0 (dev), M6 (profiles) | `compose.yaml`; ADR-009 |
+| Denial of service through large bodies (D) | Body limit before routing, bounded reads | TM-03 | M0 | Body limit middleware tests |
+| Denial of service through header parsing (D) | `Accept-Language` capped (512 bytes, 32 entries) | TM-04 | M0 | Locale negotiator tests |
+| Log and header injection (T) | `X-Request-Id` accepted only as `[A-Za-z0-9-]{8,64}`, otherwise generated | TM-05 | M0 | Correlation ID tests |
+| Unrouted or undocumented endpoints (E, I) | Routes only from the `http.routes` registry; every route documented, route coverage test | TM-06 | M0 (registry), M0 OpenAPI pipeline (coverage) | ADR-022; ADR-010 rev. 2 |
+| Readiness probe leaks internal state (I) | `/healthz` answers before boot with no detail; `/readyz` reports a status only | TM-07 | M0 | Health endpoint tests |
+| Unauthorized access to operations (E, I) | Deny by default, server-side RBAC per resource and action, negative tests for every protected operation | TM-08 | M2 | ADR-007 |
+| Cross-site request forgery (T) | CSRF tokens for cookie sessions; `SameSite` cookies; no state change on safe methods | TM-09 | M2 | ADR-007 |
+| Cross-origin abuse (I) | CORS deny by default; explicit allowlist for Studio and frontends | TM-10 | M2 | ADR-007 |
+| Brute force and enumeration (S, D) | Rate limits on authentication and recovery; same response for unknown and known accounts | TM-11 | M2 | ADR-007 |
+| Cross-site scripting in rendered output (T, I) | Content stored without HTML except `core/html`; contextual escaping; allowlist sanitizer; URL scheme allowlist; Content-Security-Policy on rendered pages | TM-12 | M1 (format, escaping), M4 (CSP) | ADR-006; ADR-014 |
+| Unauthenticated preview of drafts (I) | Preview requires authentication and the read permission on the draft | TM-13 | M2 | ADR-014 |
+| Swagger UI used as an attack console (E) | Swagger UI and document denied by default (`api.docs.read`); no stored tokens; no automatic calls | TM-14 | M2 | ADR-010 rev. 2 |
+
+### TB2 — Identity providers (M2)
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| Forged or replayed assertions (S) | Maintained OIDC and SAML libraries; verify issuer, audience, signature, expiry, nonce, state, PKCE; SAML recipient, correlation and replay cache | TM-15 | M2 | ADR-007 |
+| Account takeover by email match (S, E) | Link external identities to stable provider subject IDs, never to email alone | TM-16 | M2 | ADR-007 |
+| Escalation through group claims (E) | Explicit group-to-role mapping; no implicit administrator; protected local emergency administrator | TM-17 | M2 | ADR-007 |
+| Session fixation and theft (S) | Session rotation on login and privilege change; `Secure`, `HttpOnly`, `SameSite` cookies; server-side revocation | TM-18 | M2 | ADR-007 |
+
+### TB3 — CLI
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| A broken module locks the operator out (D) | Recovery commands (`component:list|install|enable|disable`) run without booting non-core modules | TM-19 | M0 | CLI recovery tests (ADR-022) |
+| Secrets printed in diagnostics (I) | Invalid configuration reports the key and code, never the value; exit code 78 | TM-20 | M0 | Configuration and CLI tests |
+| Destructive migration by mistake (T, D) | Explicit flag, verified backup and tested restore; migration credentials separate from runtime credentials where possible | TM-21 | M1 | ADR-004 |
+
+### TB4 — Database
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| SQL injection (T, I, E) | Parameterized SQL; dynamic identifiers from allowlists and quoted by the dialect; no SQL in controllers, themes or public extension APIs | TM-22 | M1 | ADR-004; database specification |
+| Cross-owner data corruption (T) | Owner-scoped tables and migrations; no transaction across owners; outbox for cross-owner consistency; no core connection passed to plugins | TM-23 | M1 | ADR-012; GR-006 |
+| Excessive database privileges (E) | Runtime role without DDL; migration role separate where the hosting allows | TM-24 | M1 | ADR-004 |
+| Unbounded queries (D) | Pagination limits on every collection operation | TM-25 | M1 | OpenAPI schemas; contract tests |
+
+### TB5 — File system
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| Corrupt or concurrent state writes (T, D) | Component state under `flock`, atomic rename, compare-and-set, fail closed on corrupt state | TM-26 | M0 | State store tests (ADR-020) |
+| Forged boot markers quarantine a component (T, D) | Markers only in `var/state/boot/`; TTL; future-dated markers judged by file mtime with a 60 s allowance | TM-27 | M0 | Fault guard tests (ADR-020) |
+| Code or configuration served by the web server (I) | Document root is `public/` only; runtime writes only to `var/`, `storage/` and, when enabled, `extensions/` | TM-28 | M0 (layout), M0 writable-path test | ADR-009 |
+| Executable upload (E) | Storage outside the document root; verified MIME type; size limits; no execution; random storage names | TM-29 | M3 | ADR-016 |
+| Path traversal in storage keys (T, I) | Keys validated by the storage port; no user-controlled paths | TM-30 | M3 | ADR-016 |
+| Malformed or hostile JSON (T, D) | Strict decoder with duplicate-key rejection, size and depth limits, for configuration, manifests, catalogs, fragments and content | TM-31 | M0 | ADR-019 tests |
+
+### TB6 — Extension installation (M5)
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| Unauthorized code installation (E) | `extensions.install` permission, reauthentication, audit; UI installation disabled by a flag on immutable deployments | TM-32 | M5 | ADR-008 |
+| Zip slip and symlink attacks (T) | Staging outside the document root, path traversal and symlink checks, size limits | TM-33 | M5 | ADR-008 |
+| Code execution during validation (E) | Manifests are JSON only; validation executes no package code | TM-34 | M0 (manifests), M5 (packages) | ADR-020; ADR-008 |
+| Tampered package (T) | Checksum, and signature when available | TM-35 | M5 | ADR-008 |
+
+### TB7 — Supply chain
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| Vulnerable dependency (E, I) | Locked dependencies; `composer audit` in the local matrix; dependency ADR for significant packages | TM-36 | M0 | `composer audit` run; AGENTS.md §5 |
+| Malicious dependency update (T) | Lock file reviewed in diffs; no install scripts from unreviewed sources; small dependency graph | TM-37 | M0 | Review policy |
+| Tampered release artifact (T) | SHA-256 checksums and SBOM per artifact; signatures with ADR-008 | TM-38 | M6 | ADR-009 |
+| Secrets in the repository (I) | `config/charta.json` ignored; example configuration without values; synthetic test data only | TM-39 | M0 | `.gitignore`; GR-018 |
+
+### TB8 — Core and extensions in process
+
+| Threat | Control | ID | Status | Evidence |
+| --- | --- | --- | --- | --- |
+| A faulty extension breaks the site (D) | Transactional registration; quarantine on boot failure; fatal errors caught by the fault guard; core failure fails safely with 503 | TM-40 | M0 | Lifecycle and fault guard tests (ADR-003, ADR-020) |
+| An extension overrides core services or messages (T, E) | Owner tracking in the container; registry collision detection; catalogs namespaced by owner, no arbitrary override | TM-41 | M0 | Container, registry and catalog tests |
+| A listener changes a security decision (E) | Filters cannot alter security policy; authorization decided by the core | TM-42 | M2 | Kernel specification (hooks) |
+| Shortcode abuse (D, E) | Deterministic parser with limits; no recursive regex; no class dispatch from content | TM-43 | M5 | ADR-013 |
+
+## 6. Privacy and logging
+
+- Logs carry the correlation ID, the error code and the component ID. They never carry secrets, tokens, passwords, request bodies or full IP addresses unless the data policy allows it (ADR-018). (M0: the only log is the missing-message reporter, which writes the locale and key only.)
+- The audit trail (M2) records who did what to which resource. It is append-only for the application role. Its retention follows the data policy.
+- Personal data inventory: modules and extensions declare the personal data they store (`personalData` in manifests), which feeds records of processing under GDPR art. 30.
+- **NIS2 note.** Deployments in essential or important entities must handle incidents and supply-chain risk. The project supports them with the SBOM, checksums, `SECURITY.md`, audit trails and hosting guidance. It does not make a deployment compliant by itself.
+
+## 7. Residual risks (accepted for now)
+
+| Risk | Why accepted | Revisit |
+| --- | --- | --- |
+| `exit()` in a module is quarantined only after the marker TTL | Detecting it needs a supervisor process | M6 |
+| Quarantine events go only to the PHP error log | No logger before M1 or M2 | Logger introduction |
+| No authentication or authorization in M0 and M1 | The M1 slice stays local and not exposed (Foundation §12) | M2 |
+| Shared hosting cannot guarantee read-only code | WordPress-like reach is a requirement; profile documented as reduced protection | M6 |
+| Trusted in-process extensions | Process isolation is out of scope before 1.0 | Post-1.0 |
+
+## 8. Review
+
+- Reviewed at the start of each milestone, and whenever a new trust boundary, dependency or public endpoint is added.
+- An independent security review happens before the first stable release (Foundation §9).
+- Every control marked with a milestone becomes an acceptance criterion of that milestone's epics.

@@ -1,0 +1,63 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChartaVacua\OpenApi;
+
+use ChartaVacua\Kernel\Module\InvalidManifest;
+use ChartaVacua\Kernel\Module\ManifestParser;
+
+/**
+ * Runs the whole pipeline for the modules of the core distribution
+ * (`<packages dir>/*\/module.json`): discovery, fragment loading, assembly,
+ * serialization and validation against the official schema.
+ *
+ * Discovery reads manifests only. It boots no module and needs no configuration.
+ */
+final class DocumentGenerator
+{
+    public function __construct(
+        private readonly string $packagesDir,
+        private readonly FragmentLoader $loader = new FragmentLoader(),
+        private readonly DocumentAssembler $assembler = new DocumentAssembler(),
+        private readonly DocumentValidator $validator = new DocumentValidator(),
+    ) {}
+
+    /**
+     * @return string the exact text of `docs/api/openapi.json`
+     *
+     * @throws OpenApiException
+     */
+    public function generate(): string
+    {
+        $parser = new ManifestParser([DocumentAssembler::CORE_OWNER]);
+        $paths = glob(rtrim($this->packagesDir, '/') . '/*/module.json');
+        $paths = $paths === false ? [] : $paths;
+        sort($paths);
+        $roots = [];
+        $coreVersion = null;
+        foreach ($paths as $path) {
+            try {
+                $manifest = $parser->parseFile($path, basename(dirname($path)) . '/module.json');
+            } catch (InvalidManifest $e) {
+                throw new OpenApiException(OpenApiErrorCode::ModuleManifestInvalid, 'A module manifest is invalid.', ['file' => basename(dirname($path)) . '/module.json'], $e);
+            }
+            $id = $manifest->id->value;
+            if (isset($roots[$id])) {
+                throw new OpenApiException(OpenApiErrorCode::ModuleManifestInvalid, 'Two modules have the same ID.', ['owner' => $id]);
+            }
+            $roots[$id] = dirname($path);
+            if ($id === DocumentAssembler::CORE_OWNER) {
+                $coreVersion = $manifest->version;
+            }
+        }
+        if ($coreVersion === null) {
+            throw new OpenApiException(OpenApiErrorCode::CoreModuleMissing, 'The charta/core manifest was not found.');
+        }
+
+        $text = $this->assembler->serialize($this->assembler->assemble($this->loader->load($roots), $coreVersion));
+        $this->validator->validate($text);
+
+        return $text;
+    }
+}
