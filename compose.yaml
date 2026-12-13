@@ -1,0 +1,58 @@
+# Local verification environment (podman compose). Synthetic test credentials only.
+# Usage: podman compose build php85 php86; podman compose up -d pg18 pg19;
+#        podman compose run --rm php85 php -v
+x-php-env: &php-env
+  COMPOSER_HOME: /tmp/composer
+  CHARTA_TEST_PG18_DSN: "pgsql:host=pg18;port=5432;dbname=charta_test"
+  CHARTA_TEST_PG19_DSN: "pgsql:host=pg19;port=5432;dbname=charta_test"
+  CHARTA_TEST_PG_USER: charta
+  CHARTA_TEST_PG_PASSWORD: charta
+
+x-pg-healthcheck: &pg-healthcheck
+  test: ["CMD-SHELL", "pg_isready -U charta -d charta_test"]
+  interval: 2s
+  timeout: 3s
+  retries: 30
+
+services:
+  php85:
+    build:
+      context: .
+      dockerfile: containers/php/Containerfile
+      args:
+        PHP_VERSION: "8.5"
+    image: localhost/charta-php:8.5
+    userns_mode: keep-id
+    working_dir: /app
+    volumes:
+      - .:/app:Z
+    environment: *php-env
+
+  php86:
+    build:
+      context: .
+      dockerfile: containers/php/Containerfile
+      args:
+        PHP_VERSION: "8.6"
+    image: localhost/charta-php:8.6
+    userns_mode: keep-id
+    working_dir: /app
+    volumes:
+      - .:/app:Z
+    environment: *php-env
+
+  pg18:
+    image: docker.io/library/postgres:18
+    environment:
+      POSTGRES_USER: charta
+      POSTGRES_PASSWORD: charta
+      POSTGRES_DB: charta_test
+    healthcheck: *pg-healthcheck
+
+  pg19:
+    image: docker.io/library/postgres:19
+    environment:
+      POSTGRES_USER: charta
+      POSTGRES_PASSWORD: charta
+      POSTGRES_DB: charta_test
+    healthcheck: *pg-healthcheck

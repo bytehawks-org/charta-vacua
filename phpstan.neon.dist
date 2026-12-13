@@ -1,0 +1,10 @@
+# PHPStan configuration. The level is max and must not be lowered; do not add ignoreErrors or a baseline.
+includes:
+    - vendor/phpstan/phpstan-strict-rules/rules.neon
+    - vendor/phpstan/phpstan-phpunit/extension.neon
+
+parameters:
+    level: max
+    paths:
+        - packages
+        - tests

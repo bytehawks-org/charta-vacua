@@ -1,0 +1,25 @@
+# Local verification image for the PHP CLI runtime (no Node, no Xdebug, no PCOV).
+# Build: podman compose build php85 php86
+ARG PHP_VERSION=8.5
+FROM docker.io/library/php:${PHP_VERSION}-cli
+
+# Build dependencies for intl (ICU), pdo_pgsql (libpq), zip (libzip) and mbstring (oniguruma).
+# Git and unzip are needed by Composer to install packages.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        git \
+        unzip \
+        libicu-dev \
+        libpq-dev \
+        libzip-dev \
+        libonig-dev \
+    && docker-php-ext-install intl pdo_pgsql pcntl zip \
+    && (php -m | grep -qi '^mbstring$' || docker-php-ext-install mbstring) \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=docker.io/library/composer:2 /usr/bin/composer /usr/bin/composer
+
+# Composer must not write to /root; the container user is the host uid (userns_mode: keep-id).
+ENV COMPOSER_HOME=/tmp/composer
+
+WORKDIR /app

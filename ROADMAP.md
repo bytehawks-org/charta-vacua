@@ -12,6 +12,7 @@ Approved goals that are outside the path to 1.0. Each one needs its own RFC or A
 
 | Item | Reference | Status | Date |
 | --- | --- | --- | --- |
+| Hosted CI (replaces the local podman matrix as the gate) | ADR-001 | to-do | 2026-12-13 |
 | MySQL 9.7 LTS adapter and CI | ADR-001, ADR-011 | to-do | 2026-12-13 |
 | MariaDB 12.3 LTS adapter and CI | ADR-001, ADR-011 | to-do | 2026-12-13 |
 | Logical portability between engines (six directions) | ADR-004, Database spec §9 | to-do | 2026-12-13 |

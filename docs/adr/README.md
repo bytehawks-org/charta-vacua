@@ -32,6 +32,7 @@ Each ADR records one decision, its context and its consequences. An ADR is bindi
 | [ADR-016](ADR-016-file-storage.md) | File storage | Accepted (partial) | R15 |
 | [ADR-017](ADR-017-background-jobs.md) | Background jobs, scheduling and queues | Accepted (partial) | R16 |
 | [ADR-018](ADR-018-data-policy.md) | Data retention and privacy policy model | Accepted (partial) | R17 |
+| [ADR-019](ADR-019-strict-json-parser.md) | Strict JSON parsing with duplicate-key detection | Accepted | R14 |
 
 ## Template
 

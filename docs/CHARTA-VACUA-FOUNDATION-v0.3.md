@@ -353,7 +353,8 @@ charta-vacua/
 │   ├── php-fpm/
 │   ├── docker/
 │   └── kubernetes/
-└── .github/workflows/
+├── compose.yaml               # local verification matrix (podman)
+└── containers/                # container images for local verification
 ```
 
 Monorepo at first; packages separable through Composer and PSR-4 without forcing several repositories. Writable runtime directories (cache, logs, storage) live outside the document root and the code, are configurable and are not versioned. Module locale catalogs live inside each module (`modules/<name>/locales/`).
@@ -394,13 +395,15 @@ The binding rules for contributors and agents are in [`AGENTS.md`](../AGENTS.md)
 
 ### Quality gates
 
+In this document, **CI** means the verification pipeline. Until hosted CI is introduced (see [`ROADMAP.md`](../ROADMAP.md)), it runs **locally in dedicated podman containers**, and contributors report the commands and results in their pull requests.
+
 CI on PHP 8.5 and 8.6 and PostgreSQL 18 and 19, on real engine instances; PHPUnit unit and integration tests, contract tests shared by adapters, fresh and upgrade migrations, API and authorization tests, backup and restore, lint and PHPStan, secret and vulnerability scanning, license checks and SBOM; validation of the generated OpenAPI document and of JSON catalogs, shortcode tests, ownership isolation, UUIDs, lifecycle fault isolation, SSO and RBAC, editor E2E and rendering and accessibility regressions. No merge of unapproved incompatible changes. Coverage is never the only quality indicator.
 
 ## 12. Incremental roadmap and Definition of Done
 
 | Milestone | Verifiable deliverable |
 | --- | --- |
-| M0 Foundation | ADRs needed by M1 accepted (003, 004, 006, 009, 015), threat model, CI matrix, Composer skeleton, kernel bootstrap (configuration, container, registry, lifecycle with fault isolation), i18n catalog loader and validator, OpenAPI generation pipeline, error model, LICENSE, SECURITY and CONTRIBUTING |
+| M0 Foundation | ADRs needed by M1 accepted (003, 004, 006, 009, 015), threat model, local verification matrix in podman containers, Composer skeleton, kernel bootstrap (configuration, container, registry, lifecycle with fault isolation), i18n catalog loader and validator, OpenAPI generation pipeline, error model, LICENSE, SECURITY and CONTRIBUTING |
 | M1 Content slice (local only) | Migrator and database package on PostgreSQL, content module with content types, locale-aware content and translation groups, revisions and drafts, CLI and local API, generated OpenAPI, localized errors |
 | M2 Identity and publishing | Local authentication, sessions, RBAC, OIDC and SAML, audit log, publishing workflow with authorized preview; the API becomes exposable |
 | M3 Media, taxonomy and jobs | Storage port with local and S3-compatible adapters, media module, taxonomy, job queue with cron and pseudo-cron, outbox, data policy model, reconciliation |

@@ -1,0 +1,51 @@
+{
+    "name": "bytehawks/charta-vacua",
+    "type": "project",
+    "description": "An experimental open-source CMS framework. Inspired by WordPress. Designed for decades to come.",
+    "license": "Apache-2.0",
+    "require": {
+        "php": ">=8.5",
+        "ext-intl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "ext-pdo": "*",
+        "ext-pdo_pgsql": "*",
+        "seld/jsonlint": "^1.12"
+    },
+    "autoload": {
+        "psr-4": {
+            "ChartaVacua\\Kernel\\": "packages/kernel/src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "ChartaVacua\\Tests\\": "tests/"
+        }
+    },
+    "config": {
+        "sort-packages": true,
+        "optimize-autoloader": true,
+        "platform-check": true
+    },
+    "scripts": {
+        "lint": "php-cs-fixer fix --dry-run --diff",
+        "lint:fix": "php-cs-fixer fix",
+        "analyse": "phpstan analyse --no-progress --memory-limit=1G",
+        "test": "phpunit",
+        "test:unit": "phpunit --testsuite unit",
+        "test:integration": "phpunit --testsuite integration",
+        "check": [
+            "@composer validate --strict",
+            "@lint",
+            "@analyse",
+            "@test"
+        ]
+    },
+    "require-dev": {
+        "friendsofphp/php-cs-fixer": "^3.95",
+        "phpstan/phpstan": "^2.4",
+        "phpstan/phpstan-phpunit": "^2.1",
+        "phpstan/phpstan-strict-rules": "^2.1",
+        "phpunit/phpunit": "^13.5"
+    }
+}

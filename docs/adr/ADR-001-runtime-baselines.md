@@ -31,6 +31,7 @@ PHP and PostgreSQL have no LTS lines. The newest majors came out three weeks bef
 - **PostgreSQL 18** is the minimum and the only supported engine until 1.0. CI runs on 18 and 19.
 - **MySQL 9.7 LTS** and **MariaDB 12.3 LTS** are target engines on the post-1.0 roadmap. The design must stay portable to them (see ADR-004 and ADR-011), but no adapter, CI job or support claim exists before that milestone.
 - A newer minor or major release is supported only after the CI matrix passes on it.
+- Until hosted CI is introduced, the matrix runs locally in dedicated podman containers (`compose.yaml`).
 
 ## Consequences
 

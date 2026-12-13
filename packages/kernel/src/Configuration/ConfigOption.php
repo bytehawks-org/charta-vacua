@@ -1,0 +1,101 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChartaVacua\Kernel\Configuration;
+
+/**
+ * Definition of one configuration option. The constructor validates the
+ * definition itself, so a wrong schema fails at once as a programming error.
+ */
+final readonly class ConfigOption
+{
+    /** Pattern of one key segment. */
+    public const SEGMENT_PATTERN = '/^[a-z][a-z0-9_]*$/';
+
+    /**
+     * @param string $key dotted path of at least 2 lowercase segments, for example "database.host"
+     * @param string|int|bool|list<string>|null $default default value; null means the option is required
+     * @param bool $secret when true, the value is replaced by "***" in {@see Configuration::redacted()}
+     * @param list<string> $allowedValues allowed values; required and non-empty for Enum, empty otherwise
+     * @param int|null $min inclusive lower bound, Int only
+     * @param int|null $max inclusive upper bound, Int only
+     *
+     * @throws \InvalidArgumentException when the definition is inconsistent
+     */
+    public function __construct(
+        public string $key,
+        public ConfigType $type,
+        public string|int|bool|array|null $default = null,
+        public bool $secret = false,
+        public array $allowedValues = [],
+        public ?int $min = null,
+        public ?int $max = null,
+    ) {
+        $segments = explode('.', $key);
+        if (count($segments) < 2) {
+            throw new \InvalidArgumentException(sprintf('Config key "%s" needs at least 2 segments.', $key));
+        }
+        foreach ($segments as $segment) {
+            if (preg_match(self::SEGMENT_PATTERN, $segment) !== 1) {
+                throw new \InvalidArgumentException(sprintf('Config key "%s" has an invalid segment.', $key));
+            }
+        }
+
+        if ($type === ConfigType::Enum) {
+            if ($allowedValues === []) {
+                throw new \InvalidArgumentException(sprintf('Enum option "%s" needs allowed values.', $key));
+            }
+        } elseif ($allowedValues !== []) {
+            throw new \InvalidArgumentException(sprintf('Option "%s": allowed values are for Enum only.', $key));
+        }
+
+        if ($type !== ConfigType::Int && ($min !== null || $max !== null)) {
+            throw new \InvalidArgumentException(sprintf('Option "%s": min and max are for Int only.', $key));
+        }
+        if ($min !== null && $max !== null && $min > $max) {
+            throw new \InvalidArgumentException(sprintf('Option "%s": min is greater than max.', $key));
+        }
+
+        if ($default !== null) {
+            $this->assertDefault($default);
+        }
+    }
+
+    /**
+     * Tells whether a PHP value has the PHP type that matches this option.
+     * Range and membership are not checked here.
+     */
+    public function acceptsType(mixed $value): bool
+    {
+        return match ($this->type) {
+            ConfigType::String, ConfigType::Enum => is_string($value),
+            ConfigType::Int => is_int($value),
+            ConfigType::Bool => is_bool($value),
+            ConfigType::StringList => is_array($value) && array_is_list($value) && array_all($value, static fn(mixed $item): bool => is_string($item)),
+        };
+    }
+
+    /**
+     * Returns the constraint error of a value that already has the right type, or null.
+     */
+    public function violationFor(mixed $value): ?ConfigErrorCode
+    {
+        if ($this->type === ConfigType::Enum && !in_array($value, $this->allowedValues, true)) {
+            return ConfigErrorCode::NotAllowed;
+        }
+        if ($this->type === ConfigType::Int && is_int($value)
+            && (($this->min !== null && $value < $this->min) || ($this->max !== null && $value > $this->max))) {
+            return ConfigErrorCode::OutOfRange;
+        }
+
+        return null;
+    }
+
+    private function assertDefault(mixed $default): void
+    {
+        if (!$this->acceptsType($default) || $this->violationFor($default) !== null) {
+            throw new \InvalidArgumentException(sprintf('Default of option "%s" does not match its definition.', $this->key));
+        }
+    }
+}
