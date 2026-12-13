@@ -1,0 +1,20 @@
+{
+  "format": "charta.content",
+  "version": 1,
+  "blocks": [
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f70", "type": "core/heading", "v": 1, "attrs": {"level": 2},
+     "text": [{"t": "Title"}]},
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f71", "type": "core/paragraph", "v": 1, "attrs": {},
+     "text": [{"t": "Hello "}, {"t": "world", "marks": [{"type": "core/bold"}, {"type": "core/link", "attrs": {"href": "https://example.com/"}}]}, {"node": "core/hard-break"}, {"t": "Ciao", "marks": [{"type": "core/lang", "attrs": {"tag": "it"}}]}]},
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f72", "type": "core/list", "v": 1, "attrs": {"ordered": true},
+     "children": [
+       {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f73", "type": "core/list-item", "v": 1, "attrs": {}, "text": [{"t": "One"}]}
+     ]},
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f74", "type": "core/quote", "v": 1, "attrs": {},
+     "children": [
+       {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f75", "type": "core/paragraph", "v": 1, "attrs": {}, "text": [{"t": "Quoted"}]}
+     ]},
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f76", "type": "core/code", "v": 1, "attrs": {"language": "php"},
+     "text": [{"t": "<?php echo 1;"}]}
+  ]
+}

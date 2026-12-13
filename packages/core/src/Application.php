@@ -12,6 +12,11 @@ use ChartaVacua\Cli\Component\ComponentTransitionCommand;
 use ChartaVacua\Cli\ExitCode;
 use ChartaVacua\Cli\LocaleResolver;
 use ChartaVacua\Cli\Output;
+use ChartaVacua\Content\ContentModule;
+use ChartaVacua\Content\ContentSettings;
+use ChartaVacua\Database\Migration\MigrationModule;
+use ChartaVacua\Database\PdoConnection;
+use ChartaVacua\Http\ApiGuardMiddleware;
 use ChartaVacua\Http\BodyLimitMiddleware;
 use ChartaVacua\Http\CorrelationIdMiddleware;
 use ChartaVacua\Http\DispatchHandler;
@@ -53,8 +58,8 @@ use Psr\Http\Message\ServerRequestInterface;
  * configuration, kernel, i18n, HTTP and CLI together.
  *
  * Nothing runs in the constructor. The kernel boots on the first call that
- * needs it, once per instance. `/healthz` and the recovery commands
- * (`component:*`) never boot the modules.
+ * needs it, once per instance. `/healthz`, the recovery commands
+ * (`component:*`) and the migration commands never boot the modules.
  *
  * Failure rules:
  *  - Invalid configuration: HTTP 503 with a fixed English problem body, CLI
@@ -74,6 +79,9 @@ final class Application
     private const string FIXED_503 = '{"status":503,"code":"kernel.unavailable"}';
     private const string FIXED_500 = '{"status":500,"code":"http.internal_error"}';
     private const string CLI_REGISTRY = 'cli.commands';
+    /** Core modules: always active, never disabled (ADR-003). */
+    /** Core module IDs: always active, allowed to use the reserved vendor `charta`. */
+    public const array CORE_IDS = [CoreModule::OWNER, ContentModule::OWNER];
     private const array HELP_COMMANDS = ['list', 'help', '--help'];
 
     private ?Runtime $runtime = null;
@@ -135,6 +143,7 @@ final class Application
             new CorrelationIdMiddleware(),
             new LocaleMiddleware($settings->supportedLocales, $settings->defaultLocale, $holder),
             new ErrorMiddleware($runtime->translator, $settings->defaultLocale, $this->factory, $this->factory, $this->logUnhandled(...)),
+            new ApiGuardMiddleware($settings->apiUnauthenticatedLocal),
             new BodyLimitMiddleware($settings->maxBodyBytes, $this->factory),
             new RoutingMiddleware($runtime->router),
         ], new DispatchHandler($container));
@@ -180,8 +189,18 @@ final class Application
         }
         $locale = LocaleResolver::resolve($this->env, $settings->defaultLocale);
 
+        $needsDatabase = $name === 'migrate' || $name === 'migrate:status' || (str_starts_with($name, 'content:') && $name !== 'content:type:list');
+        if ($needsDatabase && !in_array('--help', $argv, true)) {
+            // These commands need a database. A missing host or name is a configuration error (exit 78), not a failure.
+            try {
+                $settings->database->assertConnectable();
+            } catch (InvalidConfiguration $e) {
+                return $this->configFailure($e, $stdout, $stderr);
+            }
+        }
+
         try {
-            if (str_starts_with($name, 'component:')) {
+            if (str_starts_with($name, 'component:') || $name === 'migrate' || $name === 'migrate:status') {
                 return $this->recoveryApplication($settings)->run($argv, $this->output($stdout, $stderr, $this->coreTranslator($settings), $locale));
             }
             try {
@@ -218,7 +237,7 @@ final class Application
     private function runOpenApiCli(array $argv, $stdout, $stderr): int
     {
         $en = LocaleTag::fromString('en');
-        $translator = new MessageFormatTranslator(new CatalogRepository(new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()])), $en);
+        $translator = new MessageFormatTranslator(new CatalogRepository(new ArrayCatalogSource($this->coreCatalogDirectories())), $en);
         $output = $this->output($stdout, $stderr, $translator, LocaleResolver::resolve($this->env, $en));
 
         return (new CliApplication([$this->openApiCommand()]))->run($argv, $output);
@@ -226,7 +245,7 @@ final class Application
 
     private function openApiCommand(): GenerateCommand
     {
-        return new GenerateCommand(new DocumentGenerator($this->corePackages()), $this->projectRoot);
+        return new GenerateCommand(new DocumentGenerator($this->corePackages(), self::CORE_IDS), $this->projectRoot);
     }
 
     /**
@@ -255,7 +274,7 @@ final class Application
      */
     private function configFailure(InvalidConfiguration $e, $stdout, $stderr): int
     {
-        $source = new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()]);
+        $source = new ArrayCatalogSource($this->coreCatalogDirectories());
         $translator = new MessageFormatTranslator(new CatalogRepository($source), LocaleTag::fromString('en'));
         $output = new Output($stdout, $stderr, $translator, LocaleResolver::resolve($this->env, LocaleTag::fromString('en')));
         $output->error($e->errorCode());
@@ -264,6 +283,15 @@ final class Application
         }
 
         return ExitCode::Config->value;
+    }
+
+    private function migrationService(Settings $settings): MigrationService
+    {
+        return new MigrationService(
+            $settings->database,
+            $this->corePackages() . '/kernel',
+            [new MigrationModule(ContentModule::OWNER, $this->corePackages() . '/content', [CoreModule::OWNER])],
+        );
     }
 
     private function recoveryApplication(Settings $settings): CliApplication
@@ -281,14 +309,16 @@ final class Application
     {
         $store = new JsonFileComponentStateStore($settings->stateDir);
         $clock = new SystemClock();
-        $lifecycle = new ComponentLifecycle($store, $clock, [CoreModule::OWNER]);
-        $manifests = (new ManifestDiscovery($store, $lifecycle, $clock, [CoreModule::OWNER]))->discover($this->extensionManifests());
+        $lifecycle = new ComponentLifecycle($store, $clock, self::CORE_IDS);
+        $manifests = (new ManifestDiscovery($store, $lifecycle, $clock, self::CORE_IDS))->discover($this->extensionManifests());
 
         return [
-            new ComponentListCommand($store, $manifests, [CoreModule::OWNER]),
+            new ComponentListCommand($store, $manifests, self::CORE_IDS),
             ComponentTransitionCommand::install($lifecycle),
             ComponentTransitionCommand::enable($lifecycle),
             ComponentTransitionCommand::disable($lifecycle),
+            new MigrateStatusCommand($this->migrationService($settings)),
+            new MigrateCommand($this->migrationService($settings)),
         ];
     }
 
@@ -358,11 +388,23 @@ final class Application
         $services->singleton($owner, 'core.state_store', static fn(): JsonFileComponentStateStore => $store);
         $services->singleton($owner, 'core.response_factory', fn(): Psr17Factory => $this->factory);
         $services->singleton($owner, 'core.stream_factory', fn(): Psr17Factory => $this->factory);
+        $readiness = new DatabaseReadiness($this->migrationService($settings));
+        $services->singleton($owner, 'core.database_readiness', static fn(): DatabaseReadiness => $readiness);
+        // The runtime connection of the core modules: lazy, so it opens only at the first statement.
+        $services->singleton($owner, 'core.database_connection', static fn(): PdoConnection => new PdoConnection($settings->database));
+        $content = $settings->content;
+        $services->singleton($owner, 'core.content_settings', static fn(): ContentSettings => $content);
+        // The committed OpenAPI document is the source of the request body schemas (ADR-024 section 6).
+        $documentFile = $this->projectRoot . '/docs/api/openapi.json';
+        $services->singleton($owner, 'core.openapi_document_file', static fn(): \SplFileInfo => new \SplFileInfo($documentFile));
         $services->requestScoped($owner, 'core.http.request_context', static fn(): RequestContextHolder => new RequestContextHolder());
 
         $paths = $this->extensionManifests();
         $kernel = new Kernel(
-            [$owner => $this->corePackages() . '/kernel/module.json'],
+            [
+                $owner => $this->corePackages() . '/kernel/module.json',
+                ContentModule::OWNER => $this->corePackages() . '/content/module.json',
+            ],
             $paths,
             $store,
             $settings->stateDir,
@@ -373,7 +415,7 @@ final class Application
         $booted = $kernel->boot();
 
         $reporter = new ErrorLogMessageReporter($this->log);
-        $catalogs = new RegistryCatalogSource([$owner => $this->coreLocales()], $registries, $this->moduleRoots($paths), $reporter);
+        $catalogs = new RegistryCatalogSource($this->coreCatalogDirectories(), $registries, $this->moduleRoots($paths), $reporter);
         $translator = new MessageFormatTranslator(new CatalogRepository($catalogs), $settings->defaultLocale, $reporter);
         $router = RouteCollector::build($registries, function (string $key, ErrorCode $code): void {
             ($this->log)('charta.http route rejected key=' . preg_replace('/[^A-Za-z0-9._:\/-]/', '?', $key) . ' code=' . $code->value);
@@ -418,15 +460,21 @@ final class Application
         return dirname(__DIR__, 2);
     }
 
-    private function coreLocales(): string
+    /**
+     * @return array<string, string> core module ID => catalog directory
+     */
+    private function coreCatalogDirectories(): array
     {
-        return $this->corePackages() . '/kernel/locales';
+        return [
+            CoreModule::OWNER => $this->corePackages() . '/kernel/locales',
+            ContentModule::OWNER => $this->corePackages() . '/content/locales',
+        ];
     }
 
     private function coreTranslator(Settings $settings): Translator
     {
         return new MessageFormatTranslator(
-            new CatalogRepository(new ArrayCatalogSource([CoreModule::OWNER => $this->coreLocales()])),
+            new CatalogRepository(new ArrayCatalogSource($this->coreCatalogDirectories())),
             $settings->defaultLocale,
         );
     }

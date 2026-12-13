@@ -20,6 +20,9 @@ enum HttpErrorCode: string implements ErrorCode
     case NotFound = 'http.not_found';
     case MethodNotAllowed = 'http.method_not_allowed';
     case PayloadTooLarge = 'http.payload_too_large';
+    case ApiDisabled = 'http.api_disabled';
+    case UnsupportedMediaType = 'http.unsupported_media_type';
+    case PreconditionRequired = 'http.precondition_required';
     case InternalError = 'http.internal_error';
     case Unavailable = 'kernel.unavailable';
     case RouteInvalid = 'http.route.invalid';

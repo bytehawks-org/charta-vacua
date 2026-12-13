@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Tests\Integration\Core;
 
+use ChartaVacua\Tests\Fixtures\Database\MigratedDatabase;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/../../fixtures/database/MigratedDatabase.php';
 
 /**
  * End-to-end smoke test: `php -S` serves `public/index.php` and a plain PHP
@@ -19,6 +22,7 @@ use PHPUnit\Framework\TestCase;
 #[CoversNothing]
 final class FrontControllerSmokeTest extends TestCase
 {
+    private ?MigratedDatabase $database = null;
     /** @var resource|null */
     private $process;
     private int $port = 0;
@@ -26,6 +30,9 @@ final class FrontControllerSmokeTest extends TestCase
 
     protected function setUp(): void
     {
+        // `/readyz` needs a migrated database because `charta/content` ships migrations (ADR-023 section 6).
+        $database = MigratedDatabase::create();
+        $this->database = $database;
         $this->port = self::freePort();
         $this->stateDir = sys_get_temp_dir() . '/charta-e2e-' . bin2hex(random_bytes(6));
         $root = dirname(__DIR__, 3);
@@ -34,7 +41,7 @@ final class FrontControllerSmokeTest extends TestCase
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']],
             $pipes,
             $root,
-            ['PATH' => (string) getenv('PATH'), 'CHARTA_KERNEL__STATE_DIR' => $this->stateDir, 'CHARTA_I18N__SUPPORTED_LOCALES' => '["en","it"]'],
+            ['PATH' => (string) getenv('PATH'), 'CHARTA_KERNEL__STATE_DIR' => $this->stateDir, 'CHARTA_I18N__SUPPORTED_LOCALES' => '["en","it"]', ...$database->env()],
         );
         self::assertIsResource($process);
         $this->process = $process;
@@ -53,6 +60,8 @@ final class FrontControllerSmokeTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->database?->drop();
+        $this->database = null;
         if (is_resource($this->process)) {
             proc_terminate($this->process);
             proc_close($this->process);

@@ -106,3 +106,8 @@ Key syntax (four segments, owner prefix, kind values) and locale syntax; derived
 ## Maintainer approval
 
 Approved by the maintainer on 2026-12-13.
+
+## Implementation notes (M1)
+
+- **Error code prefix.** An error code of an owner other than `charta/core` must start with the owner's module segment, for example `content.` for `charta/content`. Problem responses carry only the code, without the owner, so the prefix keeps codes unique across modules. `RepositoryCatalogsTest` enforces this rule for every non-core error enum.
+- **Derived keys.** The message key of an error code is `<owner>.<first segment>.error.<rest>`, where `<rest>` is the remaining segments joined with `_`. For example, `content.slug.conflict` has the key `content.content.error.slug_conflict`, as `http.not_found` has `core.http.error.not_found`.

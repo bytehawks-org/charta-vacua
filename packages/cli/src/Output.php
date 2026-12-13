@@ -60,6 +60,17 @@ final class Output
     }
 
     /**
+     * Writes a translated message and a newline to stderr, for details that
+     * belong to a failure (for example one line per validation violation).
+     *
+     * @param array<string, scalar> $args
+     */
+    public function errorMessage(string $owner, string $key, array $args = []): void
+    {
+        $this->write($this->stderr, $this->text($owner, $key, $args));
+    }
+
+    /**
      * Writes `<code>: <message>` to stderr. The code is never translated.
      *
      * @param array<string, scalar|null> $args null values are dropped

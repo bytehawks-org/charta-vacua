@@ -14,8 +14,9 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
- * `GET /readyz`: ready when the kernel booted (the request got here) and the
- * component state store is readable. Otherwise it throws a 503 problem
+ * `GET /readyz`: ready when the kernel booted (the request got here), the
+ * component state store is readable and the database is ready (reachable, no
+ * core migration pending; see {@see DatabaseReadiness}). Otherwise it throws a 503 problem
  * (`kernel.unavailable`) without details; the cause stays out of the response.
  */
 final class ReadyzHandler implements RequestHandlerInterface
@@ -24,6 +25,7 @@ final class ReadyzHandler implements RequestHandlerInterface
         private readonly ComponentStateStore $store,
         private readonly ResponseFactoryInterface $responses,
         private readonly StreamFactoryInterface $streams,
+        private readonly DatabaseReadiness $database,
     ) {}
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -32,6 +34,12 @@ final class ReadyzHandler implements RequestHandlerInterface
             $this->store->all();
         } catch (\Throwable $e) {
             throw new HttpProblem(503, HttpErrorCode::Unavailable, 'State store is not readable.', previous: $e);
+        }
+
+        try {
+            $this->database->assertReady();
+        } catch (\Throwable $e) {
+            throw new HttpProblem(503, HttpErrorCode::Unavailable, 'Database is not ready.', previous: $e);
         }
 
         return $this->responses->createResponse(200)

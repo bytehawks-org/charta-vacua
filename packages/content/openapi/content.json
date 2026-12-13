@@ -1,0 +1,882 @@
+{
+  "fragment": 1,
+  "owner": "charta/content",
+  "tags": [
+    {
+      "name": "content",
+      "description": "Content types, items and revisions (ADR-024)."
+    }
+  ],
+  "paths": {
+    "/api/v1/content-types": {
+      "get": {
+        "operationId": "content.type.list",
+        "summary": "List content types",
+        "description": "The content types of the installation, sorted by ID.",
+        "tags": [
+          "content"
+        ],
+        "responses": {
+          "200": {
+            "description": "The content types.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentTypeList"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents": {
+      "get": {
+        "operationId": "content.list",
+        "summary": "List content items",
+        "description": "Items ordered by ID (UUIDv7, oldest first) with cursor pagination. Filters are optional. The list holds no titles; read an item for its current revision.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "required": false,
+            "description": "Only items of this content type ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "description": "Only items in this BCP 47 locale.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "translationGroup",
+            "in": "query",
+            "required": false,
+            "description": "Only items of this translation group.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of items.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ContentPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "content.create",
+        "summary": "Create a content item",
+        "description": "Creates an item and its first revision. With `translationGroupId` the item joins an existing translation group, which must not hold the locale yet. A slug collision is an error (409), never a silent suffix.",
+        "tags": [
+          "content"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ContentCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The item was created.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}": {
+      "get": {
+        "operationId": "content.get",
+        "summary": "Get a content item",
+        "description": "The item with its current revision. The `ETag` is the lock version; send it as `If-Match` to revise or delete. The API never falls back to another locale.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "delete": {
+        "operationId": "content.delete",
+        "summary": "Delete a content item",
+        "description": "Physically deletes the item and its revisions. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The item was deleted."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}/revisions": {
+      "get": {
+        "operationId": "content.revision.list",
+        "summary": "List revisions of an item",
+        "description": "Revision metadata (no fields, no document), oldest first, with cursor pagination.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/Limit"
+          },
+          {
+            "$ref": "#/components/parameters/Cursor"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One page of revision metadata.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevisionPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      },
+      "post": {
+        "operationId": "content.revision.create",
+        "summary": "Save a new revision",
+        "description": "Saves a new revision and makes it current. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. Earlier revisions never change.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevisionCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The revision was saved.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}/revisions/{number}": {
+      "get": {
+        "operationId": "content.revision.get",
+        "summary": "Get one revision",
+        "description": "One revision of the item by its number.",
+        "tags": [
+          "content"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/RevisionNumber"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The revision.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Revision"
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ContentDocument": {
+        "description": "A `charta.content` document (ADR-006). The envelope is checked here; the blocks are checked in depth by the content module against the type of the item.",
+        "type": "object",
+        "required": [
+          "format",
+          "version",
+          "blocks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "format": {
+            "const": "charta.content"
+          },
+          "version": {
+            "const": 1
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "ContentCreateRequest": {
+        "type": "object",
+        "required": [
+          "type",
+          "locale",
+          "title",
+          "document"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "type": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Content type ID, for example `core/article`."
+          },
+          "locale": {
+            "type": "string",
+            "minLength": 1,
+            "description": "BCP 47 tag of the item; it must be one of the configured content locales."
+          },
+          "slug": {
+            "type": "string",
+            "description": "Optional. Derived from the title when absent."
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "fields": {
+            "type": "object",
+            "description": "Values of the type fields, validated against the content type."
+          },
+          "document": {
+            "$ref": "#/components/schemas/ContentDocument"
+          },
+          "translationGroupId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Join this existing translation group."
+          }
+        }
+      },
+      "RevisionCreateRequest": {
+        "type": "object",
+        "required": [
+          "title",
+          "document"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "fields": {
+            "type": "object"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ContentDocument"
+          }
+        }
+      },
+      "ContentItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "translationGroupId",
+          "type",
+          "locale",
+          "slug",
+          "currentRevisionId",
+          "publishedRevisionId",
+          "lockVersion",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "translationGroupId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "type": {
+            "type": "string"
+          },
+          "locale": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "currentRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "publishedRevisionId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "lockVersion": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Optimistic concurrency token, 0 for a new item and +1 per revision; the `ETag` is its quoted decimal text."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, RFC 3339 with `Z`."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, RFC 3339 with `Z`."
+          }
+        }
+      },
+      "Revision": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "number",
+          "title",
+          "fields",
+          "document",
+          "documentHash",
+          "createdAt",
+          "authorId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "fields": {
+            "type": "object"
+          },
+          "document": {
+            "$ref": "#/components/schemas/ContentDocument"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "SHA-256 of the canonical document (RFC 8785)."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, RFC 3339 with `Z`."
+          },
+          "authorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      },
+      "RevisionSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "itemId",
+          "number",
+          "title",
+          "documentHash",
+          "createdAt",
+          "authorId"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "number": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "title": {
+            "type": "string"
+          },
+          "documentHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC, RFC 3339 with `Z`."
+          },
+          "authorId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          }
+        }
+      },
+      "Content": {
+        "description": "An item with its current revision.",
+        "type": "object",
+        "required": [
+          "item",
+          "revision"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "$ref": "#/components/schemas/ContentItem"
+          },
+          "revision": {
+            "$ref": "#/components/schemas/Revision"
+          }
+        }
+      },
+      "ContentPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentItem"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Opaque. Null on the last page."
+          }
+        }
+      },
+      "RevisionPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RevisionSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "ContentTypeField": {
+        "type": "object",
+        "required": [
+          "name",
+          "type",
+          "required",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "text",
+              "integer",
+              "boolean",
+              "datetime",
+              "reference"
+            ]
+          },
+          "required": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string",
+            "description": "Message key of the owner catalog."
+          },
+          "maxLength": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ContentType": {
+        "type": "object",
+        "required": [
+          "id",
+          "owner",
+          "version",
+          "label",
+          "fields",
+          "blocks"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "label": {
+            "type": "string",
+            "description": "Message key of the owner catalog."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentTypeField"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Block types allowed at the top level of the document."
+          }
+        }
+      },
+      "ContentTypeList": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ContentType"
+            }
+          }
+        }
+      }
+    },
+    "parameters": {
+      "ContentId": {
+        "name": "id",
+        "in": "path",
+        "required": true,
+        "description": "Item ID. A text that is not a UUID gives 404.",
+        "schema": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+        }
+      },
+      "RevisionNumber": {
+        "name": "number",
+        "in": "path",
+        "required": true,
+        "description": "Revision number, from 1.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "Limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Page size, 1 to 100 (default 20).",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "Cursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Opaque cursor from `nextCursor` of the previous page.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "IfMatch": {
+        "name": "If-Match",
+        "in": "header",
+        "required": true,
+        "description": "The `ETag` of the item as read, a quoted lock version such as `\"3\"`. Missing gives 428; another version gives 412.",
+        "schema": {
+          "type": "string",
+          "pattern": "^\"[0-9]{1,18}\"$"
+        }
+      }
+    },
+    "headers": {
+      "ETag": {
+        "description": "Strong validator: the lock version of the item in quotes, for example `\"3\"`.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "Location": {
+        "description": "Absolute path of the created resource.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

@@ -16,8 +16,13 @@ use ChartaVacua\Kernel\Module\ManifestParser;
  */
 final class DocumentGenerator
 {
+    /**
+     * @param list<string> $coreIds core module IDs allowed to use the reserved vendor `charta`;
+     *                              the composition root passes its own list, so it is kept in one place
+     */
     public function __construct(
         private readonly string $packagesDir,
+        private readonly array $coreIds = [DocumentAssembler::CORE_OWNER],
         private readonly FragmentLoader $loader = new FragmentLoader(),
         private readonly DocumentAssembler $assembler = new DocumentAssembler(),
         private readonly DocumentValidator $validator = new DocumentValidator(),
@@ -30,7 +35,7 @@ final class DocumentGenerator
      */
     public function generate(): string
     {
-        $parser = new ManifestParser([DocumentAssembler::CORE_OWNER]);
+        $parser = new ManifestParser($this->coreIds);
         $paths = glob(rtrim($this->packagesDir, '/') . '/*/module.json');
         $paths = $paths === false ? [] : $paths;
         sort($paths);

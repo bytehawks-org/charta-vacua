@@ -1,0 +1,54 @@
+<?php
+
+declare(strict_types=1);
+
+namespace ChartaVacua\Content\Application;
+
+use ChartaVacua\Content\ContentErrorCode;
+use ChartaVacua\Content\ContentException;
+use ChartaVacua\Content\Domain\Content\ContentItem;
+use ChartaVacua\Content\Domain\Locale\ContentLocale;
+use ChartaVacua\Content\Domain\Pagination\Page;
+use ChartaVacua\Content\Domain\Pagination\PageRequest;
+use ChartaVacua\Database\Connection;
+use ChartaVacua\Database\DatabaseException;
+use ChartaVacua\Database\TransactionManager;
+use ChartaVacua\Database\Uuid;
+
+/**
+ * Lists items ordered by ID (UUIDv7, so oldest first) with cursor pagination
+ * and the filters `type`, `locale` and `translationGroup` (`GET /contents`).
+ *
+ * The filter values are only bound parameters. A filter does not need a known
+ * type or an allowed locale: it can find content of a type that was removed.
+ */
+final class ListContents
+{
+    public function __construct(
+        private readonly TransactionManager $transactions,
+        private readonly ContentRepositoryFactory $repositories,
+    ) {}
+
+    /**
+     * @return Page<ContentItem>
+     *
+     * @throws ContentException `content.locale.invalid`, `content.pagination.invalid_cursor`
+     * @throws DatabaseException
+     */
+    public function execute(PageRequest $page, ?string $type = null, ?string $locale = null, ?Uuid $translationGroupId = null): Page
+    {
+        $localeFilter = $locale === null ? null : ContentLocale::fromString($locale);
+        $after = null;
+        if ($page->key !== null) {
+            $after = Uuid::tryParse($page->key)
+                ?? throw new ContentException(ContentErrorCode::PaginationInvalidCursor, 'The page cursor is not valid.');
+        }
+
+        /** @var list<ContentItem> $rows */
+        $rows = $this->transactions->run(fn(Connection $connection): array => $this->repositories->create($connection)->items->list($type, $localeFilter, $translationGroupId, $after, $page->limit));
+        $items = array_slice($rows, 0, $page->limit);
+        $last = $items === [] ? null : $items[array_key_last($items)];
+
+        return new Page($items, count($rows) > $page->limit && $last !== null ? PageRequest::encode($last->id->toString()) : null);
+    }
+}

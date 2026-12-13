@@ -10,12 +10,14 @@ use ChartaVacua\Kernel\Lifecycle\ComponentLifecycle;
 use ChartaVacua\Kernel\Lifecycle\ComponentState;
 use ChartaVacua\Kernel\Lifecycle\JsonFileComponentStateStore;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\Fixtures\Database\MigratedDatabase;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../fixtures/core/Support.php';
+require_once __DIR__ . '/../../fixtures/database/MigratedDatabase.php';
 
 /**
  * HTTP side of the composition root, on a temporary project root.
@@ -24,6 +26,7 @@ require_once __DIR__ . '/../../fixtures/core/Support.php';
 final class ApplicationHttpTest extends TestCase
 {
     private ProjectRoot $root;
+    private ?MigratedDatabase $database = null;
 
     /** @var list<string> */
     private array $log = [];
@@ -36,7 +39,22 @@ final class ApplicationHttpTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->database?->drop();
+        $this->database = null;
         $this->root->remove();
+    }
+
+    /**
+     * The environment of a ready instance: `/readyz` needs a migrated database
+     * because `charta/content` ships migrations (ADR-023 section 6).
+     *
+     * @return array<string, string>
+     */
+    private function readyEnv(): array
+    {
+        $this->database ??= MigratedDatabase::create();
+
+        return $this->database->env();
     }
 
     /**
@@ -72,7 +90,7 @@ final class ApplicationHttpTest extends TestCase
     #[Test]
     public function readyzIsReady(): void
     {
-        $response = $this->app()->handleHttp(new ServerRequest('GET', '/readyz'));
+        $response = $this->app($this->readyEnv())->handleHttp(new ServerRequest('GET', '/readyz'));
 
         self::assertSame(200, $response->getStatusCode());
         self::assertSame('{"status":"ready"}', (string) $response->getBody());
@@ -83,7 +101,7 @@ final class ApplicationHttpTest extends TestCase
     #[Test]
     public function readyzReportsUnavailableWhenTheStateStoreBreaksAfterBoot(): void
     {
-        $app = $this->app();
+        $app = $this->app($this->readyEnv());
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/readyz'))->getStatusCode());
         mkdir($this->root->stateDir(), 0700, true);
         file_put_contents($this->root->stateDir() . '/components.json', '{broken');
@@ -163,7 +181,7 @@ final class ApplicationHttpTest extends TestCase
         $this->root->extension('broken', 'acme/broken', \ChartaVacua\Tests\Fixtures\Core\BrokenModule::class);
         $this->enable('acme/good');
         $this->enable('acme/broken');
-        $app = $this->app();
+        $app = $this->app($this->readyEnv());
 
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/readyz'))->getStatusCode());
         $ping = $app->handleHttp(new ServerRequest('GET', '/ext/ping'));

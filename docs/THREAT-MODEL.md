@@ -72,7 +72,7 @@ Assumptions:
 
 ## 5. Threats and controls
 
-Status: **M0** means implemented and tested now. A milestone name means required by that milestone. Evidence names the test or the ADR that proves the control.
+Status: the milestone that delivers the control. **M0** and **M1** controls are implemented and tested now; a later milestone means required by that milestone. Evidence names the test or the ADR that proves the control.
 
 ### TB1 — HTTP entrypoint
 
@@ -114,10 +114,10 @@ Status: **M0** means implemented and tested now. A milestone name means required
 
 | Threat | Control | ID | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| SQL injection (T, I, E) | Parameterized SQL; dynamic identifiers from allowlists and quoted by the dialect; no SQL in controllers, themes or public extension APIs | TM-22 | M1 | ADR-004; database specification |
+| SQL injection (T, I, E) | Parameterized SQL; dynamic identifiers from allowlists and quoted by the dialect; no SQL in controllers, themes or public extension APIs | TM-22 | M1 (implemented; PostgreSQL 18 and 19 evidence) | ADR-023 §3–§4 (typed named bindings, `Dialect::quoteIdentifier` allowlist); `tests/integration/Database/BindingPg18Test` and `BindingPg19Test`; `tests/integration/Content/ContentRepositoryPg18Test` and `Pg19Test` (bound filter values); no SQL in `packages/content/src/Presentation`, `packages/http/src` or `packages/core/src` |
 | Cross-owner data corruption (T) | Owner-scoped tables and migrations; no transaction across owners; outbox for cross-owner consistency; no core connection passed to plugins | TM-23 | M1 | ADR-012; GR-006 |
 | Excessive database privileges (E) | Runtime role without DDL; migration role separate where the hosting allows | TM-24 | M1 | ADR-004 |
-| Unbounded queries (D) | Pagination limits on every collection operation | TM-25 | M1 | OpenAPI schemas; contract tests |
+| Unbounded queries (D) | Pagination limits on every collection operation | TM-25 | M1 (item and revision lists) | `PageRequestTest`; `ContentApiCases` and `ContentApiPg18Test`/`Pg19Test` (limit 1 to 100, invalid limit and cursor); `ContentUseCasePg18Test`. `GET /api/v1/content-types` is not paginated: its list comes from the type files, not from the database |
 
 ### TB5 — File system
 

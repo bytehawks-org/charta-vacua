@@ -1,0 +1,10 @@
+{
+    "manifest": 1,
+    "id": "charta/content",
+    "version": "0.1.0-dev",
+    "kind": "module",
+    "entrypoint": "ChartaVacua\\Content\\ContentModule",
+    "requires": {
+        "charta/core": ">=0.1.0-dev"
+    }
+}

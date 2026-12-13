@@ -6,6 +6,7 @@ namespace ChartaVacua\Tests\Unit\OpenApi;
 
 use ChartaVacua\Core\Application;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\Fixtures\Database\MigratedDatabase;
 use ChartaVacua\Tests\Fixtures\OpenApi\ContractValidator;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversNothing;
@@ -13,6 +14,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../fixtures/core/Support.php';
+require_once __DIR__ . '/../../fixtures/database/MigratedDatabase.php';
 require_once __DIR__ . '/../../fixtures/openapi/ContractValidator.php';
 
 /**
@@ -22,6 +24,7 @@ require_once __DIR__ . '/../../fixtures/openapi/ContractValidator.php';
 final class ObservedResponseTest extends TestCase
 {
     private ProjectRoot $root;
+    private ?MigratedDatabase $database = null;
     private ContractValidator $contract;
 
     protected function setUp(): void
@@ -32,7 +35,22 @@ final class ObservedResponseTest extends TestCase
 
     protected function tearDown(): void
     {
+        $this->database?->drop();
+        $this->database = null;
         $this->root->remove();
+    }
+
+    /**
+     * The environment of a ready instance: `/readyz` needs a migrated database
+     * because `charta/content` ships migrations (ADR-023 section 6).
+     *
+     * @return array<string, string>
+     */
+    private function readyEnv(): array
+    {
+        $this->database ??= MigratedDatabase::create();
+
+        return $this->database->env();
     }
 
     /**
@@ -64,7 +82,7 @@ final class ObservedResponseTest extends TestCase
     #[Test]
     public function readyzMatches(): void
     {
-        $response = $this->app()->handleHttp(new ServerRequest('GET', '/readyz'));
+        $response = $this->app($this->readyEnv())->handleHttp(new ServerRequest('GET', '/readyz'));
 
         self::assertSame(200, $response->getStatusCode());
         $this->contract->assertDocumented('GET', '/readyz', $response);
@@ -73,8 +91,8 @@ final class ObservedResponseTest extends TestCase
     #[Test]
     public function readyzUnavailableMatchesTheProblemResponse(): void
     {
-        $app = $this->app();
-        $app->handleHttp(new ServerRequest('GET', '/readyz'));
+        $app = $this->app($this->readyEnv());
+        self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/readyz'))->getStatusCode());
         mkdir($this->root->stateDir(), 0o700, true);
         file_put_contents($this->root->stateDir() . '/components.json', '{broken');
 

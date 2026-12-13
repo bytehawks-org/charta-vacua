@@ -1,0 +1,4 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object", "additionalProperties": false, "properties": {"language": {"type": "string", "pattern": "^[a-z0-9+#-]{1,32}$"}}
+}

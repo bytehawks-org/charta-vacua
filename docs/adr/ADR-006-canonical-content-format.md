@@ -136,3 +136,20 @@ Envelope and block schema validation, duplicate keys, every limit, preservation 
 - The layout document model (`charta.layout`), with the theme model.
 - The HTML sanitizer library (M1, after a license and maintenance review).
 - Collaborative editing (post-1.0).
+
+## Implementation notes (M1)
+
+Implemented in `packages/content/src/Document` (validator, normalizer, canonical JSON, hash). The M1 subset is the one of ADR-024 section 5. `core/image` and `core/html` are not implemented, and the HTML sanitizer is not chosen yet.
+
+- **Catalogue.** Blocks: `core/paragraph`, `core/heading` (attribute `level`, 2 to 6), `core/list` (`ordered` boolean; children `core/list-item` only), `core/list-item`, `core/quote` (children `core/paragraph`), `core/code` (text, optional `language` matching `[a-z0-9+#-]{1,32}`, no marks). Marks: `core/bold`, `core/italic`, `core/code`, `core/link` (`href`), `core/lang` (`tag`). `core/hard-break` is a node span. Mark attributes sit under `attrs`.
+- **Language tag.** `core/lang` takes its `tag` from `ChartaVacua\I18n\LocaleTag`: language, optional script and optional region, canonical case only. BCP 47 variants and extensions are rejected.
+- **Links.** Schemes `https`, `http` and `mailto` only. The policy also rejects protocol-relative `//host` references, spaces and backslashes. This is stricter than the text of this ADR.
+- **Spans.** A span has `t` or `node`, not both. A span may not repeat a mark type. A repeated type is a violation.
+- **Unknown types.** Unknown blocks and marks are kept verbatim. Only the envelope, the limits, the `id` and `type` syntax, the shape of `v` and the uniqueness of nested block IDs are checked. Their result goes to a separate info list, not to the violations.
+- **Numbers.** Floats are rejected anywhere in a document, including unknown blocks. Integers outside +/-(2^53-1) are rejected.
+- **Limits.** 2 MiB serialized, 10 000 blocks, depth 32, 1 000 spans per block (`DocumentValidator`). Constructor arguments may lower them, never raise them. The validator reports at most 100 violations, then `document.limit.violations`.
+- **Violations.** They carry a JSON pointer and a code of `DocumentViolationCode` (for example `document.block.unknown_attribute`). They never carry values.
+- **Normalization.** Text is NFC. Marks are sorted by type, then by the canonical JSON of their attributes. Nothing else changes.
+- **Hash.** RFC 8785 (JCS) serialization, then SHA-256 in lowercase hex. ECMAScript number formatting is not implemented, because floats are rejected.
+- **Empty objects.** A decoded PHP array cannot tell `{}` from `[]`. `DocumentHasher` writes empty `attrs` of known blocks and marks as `{}`. An empty object elsewhere, such as in the attributes of an unknown block, is written as `[]`.
+- **Versions.** Only version 1 exists. There is no upgrade chain yet.

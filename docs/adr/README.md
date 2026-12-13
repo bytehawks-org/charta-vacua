@@ -36,6 +36,8 @@ Each ADR records one decision, its context and its consequences. An ADR is bindi
 | [ADR-020](ADR-020-kernel-contracts-m0.md) | Kernel contracts for M0 (errors, container, manifest, lifecycle) | Accepted | R03, R09, R14 |
 | [ADR-021](ADR-021-i18n-catalogs.md) | Interface message catalogs (M0, revision 2: key convention) | Accepted (revision 2, 2026-12-13) | R14 |
 | [ADR-022](ADR-022-http-cli-entrypoints.md) | HTTP and CLI entrypoints, error responses (M0) | Accepted | R01, R09, R14 |
+| [ADR-023](ADR-023-database-package-migrator.md) | Database package and migrator (M1) | Accepted | R02, R08, R09 |
+| [ADR-024](ADR-024-content-module-m1.md) | Content module, content types and local API (M1) | Accepted | R01, R05, R08, R09, R14 |
 
 ## Template
 

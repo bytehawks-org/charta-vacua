@@ -1,0 +1,13 @@
+{
+  "format": "charta.content",
+  "version": 1,
+  "blocks": [
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f80", "type": "acme/gallery", "v": 7, "attrs": {"anything": [1, {"x": "y"}]},
+     "text": "not even spans", "extra": true,
+     "children": [
+       {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f81", "type": "core/paragraph", "v": 1, "attrs": {}, "text": [{"t": "Inside"}]}
+     ]},
+    {"id": "0193b6d2-7c1e-7a4b-9f1e-2d3c4b5a6f82", "type": "core/paragraph", "v": 1, "attrs": {},
+     "text": [{"t": "Mark", "marks": [{"type": "acme/glow", "attrs": {"power": 3}, "x": 1}]}]}
+  ]
+}

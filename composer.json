@@ -19,7 +19,8 @@
         "psr/http-message": "^2.0",
         "psr/http-server-handler": "^1.0",
         "psr/http-server-middleware": "^1.0",
-        "seld/jsonlint": "^1.12"
+        "seld/jsonlint": "^1.12",
+        "symfony/uid": "^8.2"
     },
     "autoload": {
         "psr-4": {
@@ -28,6 +29,8 @@
             "ChartaVacua\\Http\\": "packages/http/src/",
             "ChartaVacua\\Cli\\": "packages/cli/src/",
             "ChartaVacua\\Core\\": "packages/core/src/",
+            "ChartaVacua\\Database\\": "packages/database/src/",
+            "ChartaVacua\\Content\\": "packages/content/src/",
             "ChartaVacua\\OpenApi\\": "packages/openapi/src/"
         }
     },

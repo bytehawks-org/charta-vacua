@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Core;
 
+use ChartaVacua\Content\ContentSettings;
+use ChartaVacua\Database\DatabaseSettings;
 use ChartaVacua\I18n\LocaleTag;
 use ChartaVacua\Kernel\Configuration\ConfigErrorCode;
 use ChartaVacua\Kernel\Configuration\ConfigLoader;
@@ -17,7 +19,8 @@ use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
  * checks the kernel schema cannot make (see {@see KernelConfigSchema}):
  * a relative `kernel.state_dir` is resolved against the project root, and
  * the locale settings must be valid BCP 47 tags with the default among the
- * supported ones.
+ * supported ones. The content locale settings are checked by
+ * {@see ContentSettings::fromConfiguration()}.
  */
 final class SettingsLoader
 {
@@ -64,6 +67,9 @@ final class SettingsLoader
             $default,
             $supported,
             $config->int(KernelConfigSchema::MAX_BODY_BYTES),
+            DatabaseSettings::fromConfiguration($config),
+            ContentSettings::fromConfiguration($config),
+            $config->bool(KernelConfigSchema::API_UNAUTHENTICATED_LOCAL),
         );
     }
 

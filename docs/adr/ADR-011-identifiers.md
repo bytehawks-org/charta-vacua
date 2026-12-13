@@ -30,3 +30,7 @@ Round trip, ordering where required, conversion and import tests on every suppor
 
 - Final confirmation of UUIDv7 and the choice of library.
 - Per-entity mapping table, maintained with the module schemas.
+
+## Implementation notes (M1)
+
+The first open point is closed for UUIDv7 by [ADR-023](ADR-023-database-package-migrator.md) section 5: the library is `symfony/uid` (MIT), and no polyfill is needed. The list above is unchanged. The per-entity mapping stays open. The content tables of [ADR-024](ADR-024-content-module-m1.md) are the first ones maintained with a module schema.

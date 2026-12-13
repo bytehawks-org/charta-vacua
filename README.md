@@ -1,7 +1,7 @@
 # charta-vacua
 Charta Vacua: an experimental open-source CMS framework. Inspired by WordPress. Designed for decades to come.
 
-Status: Early development (milestone M0). Not usable yet.
+Status: Early development. M0 is complete; M1 (content slice) is in progress. Not usable yet.
 
 ## Kernel
 
@@ -122,6 +122,26 @@ The kernel schema, with the composition root checks, is in `packages/kernel/src/
 
 Precedence follows the general rules above: environment over `config/charta.json` over defaults. An invalid value gives HTTP 503 `kernel.unavailable` and CLI exit code 78. The CLI prints the violation codes and key names, never the values.
 
+### Configuration keys (M1)
+
+| Key | Type | Default | Environment variable | Notes |
+| --- | --- | --- | --- | --- |
+| `database.host` | string | `""` | `CHARTA_DATABASE__HOST` | Empty fails with `InvalidConfiguration` (exit 78, 503 on `/readyz`) only when a connection is first used. |
+| `database.port` | int, 1 to 65535 | `5432` | `CHARTA_DATABASE__PORT` | |
+| `database.name` | string | `""` | `CHARTA_DATABASE__NAME` | Same rule as `database.host`. |
+| `database.user` | string | `""` | `CHARTA_DATABASE__USER` | Runtime role. Use a role without DDL rights (TM-24). |
+| `database.password` | secret string | `""` | `CHARTA_DATABASE__PASSWORD` | Never printed. Keep it out of `config/charta.json` when that file is shared. |
+| `database.sslmode` | enum | `prefer` | `CHARTA_DATABASE__SSLMODE` | `disable`, `allow`, `prefer`, `require`, `verify-ca`, `verify-full`. |
+| `database.migration_user` | string | `""` | `CHARTA_DATABASE__MIGRATION_USER` | Used by `migrate` and `migrate:status` when set. Otherwise they use the runtime role. |
+| `database.migration_password` | secret string | `""` | `CHARTA_DATABASE__MIGRATION_PASSWORD` | Same rules as `database.password`. |
+| `database.statement_timeout_ms` | int, 0 to 3600000 | `30000` | `CHARTA_DATABASE__STATEMENT_TIMEOUT_MS` | Runtime sessions. `migrate` runs with no timeout (`0`). |
+| `content.locales` | string list (BCP 47) | `["en"]` | `CHARTA_CONTENT__LOCALES` | Locales that content may use. Must not be empty or contain duplicates. |
+| `content.default_locale` | string (BCP 47) | `en` | `CHARTA_CONTENT__DEFAULT_LOCALE` | Must be one of `content.locales`. |
+| `content.fallback` | string list | `[]` | `CHARTA_CONTENT__FALLBACK` | Rules `"<locale>=<fallback>[,<fallback>...]"`, for example `["it-CH=it,en"]`. A rule source may appear once. The chain is not transitive. |
+| `http.api.unauthenticated_local` | bool | `false` | `CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL` | Local API switch, see [Local API](#local-api). Keep it `false` outside local development. |
+
+`config/charta.example.json` lists the M1 keys with the example values (`database.host` `localhost`, `database.name` `charta`). It has no password. A database connection needs `database.host`, `database.name`, `database.user` and a password when the server requires one.
+
 ## Entrypoints
 
 Both entrypoints call the same composition root, `bootstrap/application.php`. It loads the configuration, then boots the kernel on the first request that needs it. Each HTTP request creates a new application object, so a state change is seen by the next request or CLI run.
@@ -154,6 +174,7 @@ The service runs `php -d expose_php=0 -S 0.0.0.0:8080 -t public`. Only `public/i
 | `GET /healthz`, `HEAD /healthz` | No | `200` `{"status":"ok"}` | Not applicable. Answers even with invalid configuration. |
 | `GET /readyz`, `HEAD /readyz` | Yes | `200` `{"status":"ready"}` | `503` problem+json `kernel.unavailable`, without details. |
 
+- `/readyz` also checks the database. It needs a reachable database with every core migration applied (`bin/charta migrate`). It is checked when `database.host` or `database.name` is set, or when a core module ships migration files. `charta/content` ships one, so a database is required now. The check runs on every request, with no cache.
 - `HEAD` returns the headers without a body.
 - Any other method on `/healthz` is not a route. It boots the kernel and returns `404 http.not_found`, or `503` if the boot fails.
 - If the configuration is invalid or the boot fails, every other path returns `503` with `{"status":503,"code":"kernel.unavailable"}` (`application/problem+json`). This body has no `title` or `correlationId`, and no `X-Request-Id` header.
@@ -177,6 +198,16 @@ podman compose run --rm php85 php bin/charta help component:enable
 | `component:install <id>` | Moves a `validated` or `uninstalled` component to `installed`. |
 | `component:enable <id>` | Moves an `installed`, `disabled`, `incompatible` or `failed` component to `enabled`. |
 | `component:disable <id>` | Moves a component to `disabled`. Works on a `failed` component. |
+| `migrate:status` | Lists the core and content migrations with their state. Exits 0 whatever the state; it does not signal pending migrations by exit code. |
+| `migrate [--allow-destructive --backup-verified] [--retry-interrupted]` | Applies pending migrations (core first, then content). `--allow-destructive` and `--backup-verified` are required for a file marked `-- charta:destructive`. `--retry-interrupted` resumes after a no-transaction step was left `started`. Check the schema first (see [Database and migrations](#database-and-migrations)). |
+| `content:type:list` | Lists the content types. Needs no database. |
+| `content:list [--type=<id>] [--locale=<tag>] [--group=<uuid>] [--limit=<1-100>] [--cursor=<cursor>]` | Lists content items ordered by ID. Default limit 20. Prints the next cursor when there is one. |
+| `content:show <id>` | Shows one item and its current revision. |
+| `content:create <file.json>` | Creates an item from a JSON file in the API request format. |
+| `content:revise <id> <file.json> --lock-version=<n>` | Adds a revision. `--lock-version` is the expected version (the CLI form of `If-Match`). |
+| `content:delete <id> --lock-version=<n>` | Deletes an item with its revisions. Needs the expected lock version. |
+
+The `content:*` commands (except `content:type:list`) and `migrate` need the database (see [Configuration keys (M1)](#configuration-keys-m1)). Input files are read with the strict JSON decoder and are limited to 4 MiB. Violation lines of a failed `content:*` call go to stderr. Output is tab-separated and localized through `CHARTA_LOCALE`, as for the other commands.
 
 Options use the long form only: `--name` or `--name=value`. `--` ends the options. Module commands appear only when the kernel boots; a rejected module command is skipped and logged.
 
@@ -210,6 +241,53 @@ podman compose run --rm php85 php bin/charta component:list
 
 An extension is one directory with a manifest: `extensions/<name>/module.json`. Only this level is scanned. Discovery reads the JSON manifest and never runs code from the extension. A new extension is `validated`. To use it, run `component:install <id>`, then `component:enable <id>`, and then the next HTTP request or CLI run boots it.
 
+## Database and migrations
+
+The database package is `packages/database` ([ADR-023](docs/adr/ADR-023-database-package-migrator.md)). It uses PostgreSQL 18 or later through PDO. A connection opens on first use. Transactions go through `run` (joins an open transaction) or `runWithRetry` (retries SQLSTATE `40001` and `40P01` only, outside a transaction). Identifiers are UUIDv7 (`symfony/uid`).
+
+Migration files live in `<module root>/migrations/pgsql/`:
+
+- Name: `<NNNN>_<name>.sql`. `NNNN` is four digits, starting at `0001`, with no gaps. `<name>` matches `[a-z0-9_]+`.
+- Immutable after release. The migrator records a SHA-256 checksum of each applied file; a changed file fails with `database.migration.checksum_mismatch`. Make a fix in a new file.
+- Directives in leading SQL comments: `-- charta:no-transaction` (one statement, runs outside a transaction) and `-- charta:destructive` (needs `--allow-destructive` and `--backup-verified`).
+- Each normal file runs in one transaction together with its journal row. Journal table: `cv_core_migration`. A migrator takes a session advisory lock; a second concurrent run stops with `database.migration.locked`.
+- Order: module dependencies first (`charta/core`, then `charta/content`), then version.
+
+Current core migrations: `packages/content/migrations/pgsql/0001_create_content.sql` (charta/content). `charta/core` has none yet. Its journal table is created by the migrator.
+
+```sh
+# Show the state of each migration (exit 0 in every state).
+podman compose run --rm php85 php bin/charta migrate:status
+
+# Apply the pending migrations on the local development database.
+podman compose run --rm php85 php bin/charta migrate
+```
+
+Run `migrate` only on a local or ephemeral database. Destructive migrations need a verified backup and a tested restore. See [Recovery](#recovery) for the state of a `started` no-transaction step.
+
+## Local API
+
+The content module exposes a local JSON API under `/api/v1` ([ADR-024](docs/adr/ADR-024-content-module-m1.md) section 6). It has no authentication yet (M2). It is therefore switched off by default.
+
+- **Exposure guard.** With `http.api.unauthenticated_local` set to `false` (the default), every `/api` path, including unknown paths, returns `403` `http.api_disabled`. `/healthz` and `/readyz` are not affected. Set it to `true` only for local development, with the local `web` service. The M2 milestone adds authorization (TM-08); until then this switch is the only access control of the API.
+- **Operations.** Contract in `docs/api/openapi.json`; fragment in `packages/content/openapi/content.json`.
+
+| Method and path | Operation ID | Success |
+| --- | --- | --- |
+| `GET /api/v1/content-types` | `content.type.list` | `200` |
+| `GET /api/v1/contents` | `content.list` | `200` |
+| `POST /api/v1/contents` | `content.create` | `201` with `Location` and `ETag` |
+| `GET /api/v1/contents/{id}` | `content.get` | `200` with `ETag` |
+| `DELETE /api/v1/contents/{id}` | `content.delete` | `204` |
+| `GET /api/v1/contents/{id}/revisions` | `content.revision.list` | `200` |
+| `POST /api/v1/contents/{id}/revisions` | `content.revision.create` | `201` with `Location` and `ETag` |
+| `GET /api/v1/contents/{id}/revisions/{number}` | `content.revision.get` | `200` |
+
+- **Concurrency.** The `ETag` is the lock version in quotes (a new item has `"0"`). `POST .../revisions` and `DELETE` require `If-Match` with that value (`428` when missing, `412` `content.item.stale` when stale). Responses are `no-store`.
+- **Pagination.** `limit` is 1 to 100 (default 20). `cursor` is opaque. Items are ordered by ID; revisions by number. A `null` next cursor marks the last page. The content type list is not paginated.
+- **Errors.** Problem responses (`application/problem+json`) list field errors as JSON pointers with codes, never values. Examples: `422` `content.validation.failed`, `404` `content.item.not_found`, `409` `content.slug.conflict`, `415` `http.unsupported_media_type`, `413` for a body over the limit.
+- **Runtime dependency.** The API validates request bodies against `docs/api/openapi.json`, which it reads from the project root at runtime. A deployment without `docs/` answers body-validated requests with `500`.
+
 ## OpenAPI
 
 The HTTP contract is a generated OpenAPI 3.1 document, `docs/api/openapi.json` ([ADR-010](docs/adr/ADR-010-openapi.md), revision 2). Do not edit it by hand. The pipeline is implemented in `packages/openapi`.
@@ -230,7 +308,7 @@ The command accepts `--output=<path>` (a relative path is taken from the reposit
 - **Adding a route.** Add the operation to a fragment in the same change as the route. The route coverage test compares the routes in `http.routes` with the documented operations, in both directions, and fails for an undocumented route. Only `charta/core` may set `x-charta-preboot: true`, which marks an operation answered before routing (`/healthz`).
 - **Validation.** The document is checked offline against the official OpenAPI 3.1 schemas bundled in `packages/openapi/resources` (hashes in its `README.md`), using `opis/json-schema`. The tests also compare the committed file byte for byte with a fresh generation and check the observed responses of the core routes.
 
-The M0 document covers the modules of the core distribution only. Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are planned for M2.
+The document covers the core modules only: `charta/core` (`packages/kernel/openapi/core.json`) and `charta/content` (`packages/content/openapi/content.json`). Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are planned for M2.
 
 ## License
 

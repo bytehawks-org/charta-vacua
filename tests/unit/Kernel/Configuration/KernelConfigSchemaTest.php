@@ -42,6 +42,7 @@ final class KernelConfigSchemaTest extends TestCase
         return match ($key) {
             KernelConfigSchema::MARKER_TTL, KernelConfigSchema::MAX_BODY_BYTES => $config->int($key),
             KernelConfigSchema::SUPPORTED_LOCALES => $config->stringList($key),
+            KernelConfigSchema::API_UNAUTHENTICATED_LOCAL => $config->bool($key),
             default => $config->string($key),
         };
     }
@@ -56,6 +57,7 @@ final class KernelConfigSchemaTest extends TestCase
         yield 'default_locale' => [KernelConfigSchema::DEFAULT_LOCALE, 'en', '{"i18n":{"default_locale":"it"}}', 'it', 'CHARTA_I18N__DEFAULT_LOCALE'];
         yield 'supported_locales' => [KernelConfigSchema::SUPPORTED_LOCALES, ['en'], '{"i18n":{"supported_locales":["en","it"]}}', ['en', 'it'], 'CHARTA_I18N__SUPPORTED_LOCALES'];
         yield 'max_body_bytes' => [KernelConfigSchema::MAX_BODY_BYTES, 1048576, '{"http":{"max_body_bytes":2048}}', 2048, 'CHARTA_HTTP__MAX_BODY_BYTES'];
+        yield 'api_unauthenticated_local' => [KernelConfigSchema::API_UNAUTHENTICATED_LOCAL, false, '{"http":{"api":{"unauthenticated_local":true}}}', true, 'CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL'];
     }
 
     #[Test]
@@ -118,6 +120,7 @@ final class KernelConfigSchemaTest extends TestCase
         yield 'supported_locales string' => ['{"i18n":{"supported_locales":"en"}}', KernelConfigSchema::SUPPORTED_LOCALES, ConfigErrorCode::TypeMismatch->value];
         yield 'supported_locales mixed' => ['{"i18n":{"supported_locales":["en",1]}}', KernelConfigSchema::SUPPORTED_LOCALES, ConfigErrorCode::TypeMismatch->value];
         yield 'max_body_bytes float' => ['{"http":{"max_body_bytes":1.5}}', KernelConfigSchema::MAX_BODY_BYTES, ConfigErrorCode::TypeMismatch->value];
+        yield 'api_unauthenticated_local text' => ['{"http":{"api":{"unauthenticated_local":"yes"}}}', KernelConfigSchema::API_UNAUTHENTICATED_LOCAL, ConfigErrorCode::TypeMismatch->value];
         yield 'max_body_bytes zero' => ['{"http":{"max_body_bytes":0}}', KernelConfigSchema::MAX_BODY_BYTES, ConfigErrorCode::OutOfRange->value];
     }
 

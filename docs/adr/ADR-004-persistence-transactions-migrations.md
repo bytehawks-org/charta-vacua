@@ -85,3 +85,7 @@ Real PostgreSQL 18 and 19: commit and rollback, join semantics, retry on seriali
 - `RetryPolicy` defaults (attempts, backoff, jitter).
 - Logical export format (manifest JSON and NDJSON proposal).
 - Migration file format (PHP class or SQL file per step).
+
+## Implementation notes (M1)
+
+The open points "`RetryPolicy` defaults" and "Migration file format" are closed by [ADR-023](ADR-023-database-package-migrator.md) (sections 4 and 6), and their list above is unchanged. The defaults are 3 attempts, a 20 ms base delay, full jitter and a 200 ms cap. The migration file is one SQL file per step, `<module root>/migrations/pgsql/<NNNN>_<name>.sql`. The logical export format is still open.

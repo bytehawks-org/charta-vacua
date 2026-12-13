@@ -1,0 +1,10 @@
+{
+    "contentType": 1,
+    "id": "core/page",
+    "version": 1,
+    "label": "content.type.label.page",
+    "fields": {
+        "summary": { "type": "text", "required": false, "maxLength": 500, "label": "content.field.label.summary" }
+    },
+    "document": { "blocks": ["core/paragraph", "core/heading", "core/list", "core/quote", "core/code"] }
+}

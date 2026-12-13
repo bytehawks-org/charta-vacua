@@ -79,7 +79,7 @@ final class ErrorMiddleware implements MiddlewareInterface
             'correlationId' => is_string($id) ? $id : null,
         ];
         if ($errors !== []) {
-            $body['errors'] = array_map(static fn(FieldError $e): array => ['field' => $e->field, 'code' => $e->code->value], $errors);
+            $body['errors'] = array_map(static fn(FieldError $e): array => ['field' => $e->field, 'code' => $e->codeValue()], $errors);
         }
 
         try {

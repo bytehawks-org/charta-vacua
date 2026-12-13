@@ -8,6 +8,22 @@
         "supported_locales": ["en", "it"]
     },
     "http": {
-        "max_body_bytes": 1048576
+        "max_body_bytes": 1048576,
+        "api": {
+            "unauthenticated_local": false
+        }
+    },
+    "content": {
+        "locales": ["en"],
+        "default_locale": "en",
+        "fallback": []
+    },
+    "database": {
+        "host": "localhost",
+        "port": 5432,
+        "name": "charta",
+        "user": "charta",
+        "sslmode": "prefer",
+        "statement_timeout_ms": 30000
     }
 }

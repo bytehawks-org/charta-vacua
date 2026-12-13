@@ -38,13 +38,34 @@ final class ContractValidator
      */
     public function assertDocumented(string $method, string $path, ResponseInterface $response, bool $checkBody = true): void
     {
-        $pointer = '/paths/' . self::escape($path) . '/' . strtolower($method) . '/responses';
+        // A path template holds braces, which are not valid in a URI fragment.
+        $pointer = '/paths/' . str_replace(['{', '}'], ['%7B', '%7D'], self::escape($path)) . '/' . strtolower($method) . '/responses';
         $responses = $this->node($this->document, ['paths', $path, strtolower($method), 'responses']);
         $status = (string) $response->getStatusCode();
         $key = array_key_exists($status, $responses) ? $status : 'default';
         $declared = $responses[$key] ?? null;
         Assert::assertIsArray($declared, "No documented response for $method $path $status.");
         $this->assertResponse($declared, $pointer . '/' . $key, $response, $checkBody);
+    }
+
+    /**
+     * The operation documents this status itself, not only through `default`.
+     */
+    public function assertStatusDeclared(string $method, string $path, int $status): void
+    {
+        $responses = $this->node($this->document, ['paths', $path, strtolower($method), 'responses']);
+        Assert::assertArrayHasKey((string) $status, $responses, "$method $path does not declare $status.");
+    }
+
+    /**
+     * A response without a body (for example 204): the status is declared and no body was sent.
+     */
+    public function assertDocumentedWithoutBody(string $method, string $path, ResponseInterface $response): void
+    {
+        $this->assertStatusDeclared($method, $path, $response->getStatusCode());
+        $responses = $this->node($this->document, ['paths', $path, strtolower($method), 'responses', (string) $response->getStatusCode()]);
+        Assert::assertArrayNotHasKey('content', $responses);
+        Assert::assertSame('', (string) $response->getBody());
     }
 
     /**
@@ -81,7 +102,7 @@ final class ContractValidator
         $body = json_decode((string) $response->getBody(), false, 64, JSON_THROW_ON_ERROR);
 
         $result = $this->validator->validate($body, self::BASE . '#' . $pointer . '/content/' . self::escape($type) . '/schema');
-        Assert::assertTrue($result->isValid(), 'Body does not match the documented schema: ' . json_encode($result->error()?->message()));
+        Assert::assertTrue($result->isValid(), 'Body does not match the documented schema: ' . json_encode($result->error() === null ? null : (new \Opis\JsonSchema\Errors\ErrorFormatter())->format($result->error(), true)));
     }
 
     private static function escape(string $segment): string

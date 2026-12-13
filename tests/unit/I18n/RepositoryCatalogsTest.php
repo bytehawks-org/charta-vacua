@@ -146,7 +146,7 @@ final class RepositoryCatalogsTest extends TestCase
 
     /**
      * Every enum implementing ErrorCode whose owner is `charta/core` and that
-     * lives in the kernel, i18n, http, cli or openapi package.
+     * lives in the kernel, i18n, http, cli, openapi or database package.
      *
      * @return list<ErrorCode>
      */
@@ -158,6 +158,7 @@ final class RepositoryCatalogsTest extends TestCase
             ...self::files(self::root() . '/packages/http/src/*.php'),
             ...self::files(self::root() . '/packages/cli/src/*.php'),
             ...self::files(self::root() . '/packages/openapi/src/*.php'),
+            ...self::files(self::root() . '/packages/database/src/*.php'),
         ];
         $codes = [];
         foreach ($files as $file) {
@@ -168,6 +169,7 @@ final class RepositoryCatalogsTest extends TestCase
                 'i18n' => 'ChartaVacua\\I18n\\' . basename($file, '.php'),
                 'cli' => 'ChartaVacua\\Cli\\' . basename($file, '.php'),
                 'openapi' => 'ChartaVacua\\OpenApi\\' . basename($file, '.php'),
+                'database' => 'ChartaVacua\\Database\\' . basename($file, '.php'),
                 default => 'ChartaVacua\\Http\\' . basename($file, '.php'),
             };
             if (!enum_exists($class) || !is_subclass_of($class, ErrorCode::class)) {
@@ -182,6 +184,146 @@ final class RepositoryCatalogsTest extends TestCase
         self::assertGreaterThan(60, count($codes), 'The enum scan found too few codes.');
 
         return $codes;
+    }
+
+    /**
+     * Every enum implementing ErrorCode in `packages/content/src` (the module root namespace).
+     *
+     * @return list<ErrorCode>
+     */
+    private static function contentErrorCodes(): array
+    {
+        $codes = [];
+        foreach (self::files(self::root() . '/packages/content/src/*.php') as $file) {
+            $class = 'ChartaVacua\\Content\\' . basename($file, '.php');
+            if (!enum_exists($class) || !is_subclass_of($class, ErrorCode::class)) {
+                continue;
+            }
+            foreach ($class::cases() as $case) {
+                self::assertSame('charta/content', $case->owner());
+                $codes[] = $case;
+            }
+        }
+        self::assertNotSame([], $codes, 'The enum scan found no content error code.');
+
+        return $codes;
+    }
+
+    /**
+     * @return array<string, array<string, string>> locale => key => message of the `charta/content` catalogs
+     */
+    private static function contentMessages(): array
+    {
+        $messages = [];
+        foreach (self::loadAll()['charta/content'] ?? [] as $catalog) {
+            foreach ($catalog->messages as $key => $pattern) {
+                $messages[$catalog->locale->value][(string) $key] = $pattern;
+            }
+        }
+        self::assertArrayHasKey('en', $messages, 'The charta/content catalogs are missing.');
+
+        return $messages;
+    }
+
+    #[Test]
+    public function everyContentErrorCodeHasAnEnglishAndAnItalianMessage(): void
+    {
+        $messages = self::contentMessages();
+        $missing = [];
+        foreach (self::contentErrorCodes() as $code) {
+            foreach (['en', 'it'] as $locale) {
+                $key = MessageKey::forError($code);
+                if (!isset($messages[$locale][$key])) {
+                    $missing[] = $locale . ' ' . $key;
+                }
+            }
+        }
+
+        self::assertSame([], $missing);
+    }
+
+    #[Test]
+    public function errorCodesOfANonCoreOwnerStartWithTheModuleSegment(): void
+    {
+        // The `code` of a problem+json body has no owner, so a code of a module must not collide with another module.
+        $wrong = [];
+        foreach (self::contentErrorCodes() as $code) {
+            if ($code->owner() !== 'charta/core' && !str_starts_with((string) $code->value, MessageKey::moduleSegment($code->owner()) . '.')) {
+                $wrong[] = (string) $code->value;
+            }
+        }
+
+        self::assertSame([], $wrong);
+    }
+
+    #[Test]
+    public function theContentCatalogHasNoErrorMessageWithoutAnErrorCode(): void
+    {
+        $keys = array_map(static fn(ErrorCode $c): string => MessageKey::forError($c), self::contentErrorCodes());
+        $extra = array_filter(
+            array_keys(self::contentMessages()['en']),
+            static fn(string $key): bool => explode('.', $key)[2] === MessageKey::KIND_ERROR && !in_array($key, $keys, true),
+        );
+
+        self::assertSame([], array_values($extra));
+    }
+
+    #[Test]
+    public function everyContentTypeLabelIsInTheContentCatalog(): void
+    {
+        $en = self::contentMessages()['en'];
+        $labels = [];
+        foreach (self::files(self::root() . '/packages/content/content-types/*.json') as $file) {
+            $data = json_decode((string) file_get_contents($file));
+            self::assertInstanceOf(\stdClass::class, $data);
+            $labels[] = $data->label;
+            self::assertInstanceOf(\stdClass::class, $data->fields);
+            foreach (get_object_vars($data->fields) as $field) {
+                self::assertInstanceOf(\stdClass::class, $field);
+                $labels[] = $field->label;
+            }
+        }
+        self::assertNotSame([], $labels);
+
+        $missing = array_values(array_filter($labels, static fn(mixed $label): bool => !is_string($label) || !isset($en[$label])));
+        self::assertSame([], $missing);
+    }
+
+    #[Test]
+    public function everyMessageKeyUsedByTheContentModuleExistsInEnglishAndItalian(): void
+    {
+        $messages = self::contentMessages();
+        $used = [];
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator(self::root() . '/packages/content/src', \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
+                continue;
+            }
+            preg_match_all("/'(content\\.[a-z0-9_]+\\.(?:info|warning|error|label)\\.[a-z0-9_]+)'/", (string) file_get_contents($file->getPathname()), $found);
+            foreach ($found[1] as $key) {
+                $used[$key] = true;
+            }
+        }
+        self::assertNotSame([], $used, 'The scan found no message key.');
+
+        $missing = [];
+        foreach (array_keys($used) as $key) {
+            foreach (['en', 'it'] as $locale) {
+                if (!isset($messages[$locale][$key])) {
+                    $missing[] = $locale . ' ' . $key;
+                }
+            }
+        }
+        self::assertSame([], $missing);
+    }
+
+    #[Test]
+    public function theContentCatalogsHaveTheSameKeysInEnglishAndItalian(): void
+    {
+        $messages = self::contentMessages();
+
+        self::assertArrayHasKey('it', $messages);
+        self::assertSame(array_keys($messages['en']), array_keys($messages['it']));
     }
 
     #[Test]

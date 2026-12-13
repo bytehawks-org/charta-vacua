@@ -42,11 +42,21 @@ final class RouteCoverageTest extends TestCase
     }
 
     #[Test]
-    public function coreRoutesEqualTheDocumentedOperationsWithoutPreboot(): void
+    public function coreAndContentRoutesEqualTheDocumentedOperationsWithoutPreboot(): void
     {
         $routes = RouteSurface::routes($this->packages(), $this->root->stateDir());
 
-        self::assertSame(['GET /readyz core.readyz charta/core'], $routes);
+        self::assertSame([
+            'DELETE /api/v1/contents/{id} content.delete charta/content',
+            'GET /api/v1/content-types content.type.list charta/content',
+            'GET /api/v1/contents content.list charta/content',
+            'GET /api/v1/contents/{id} content.get charta/content',
+            'GET /api/v1/contents/{id}/revisions content.revision.list charta/content',
+            'GET /api/v1/contents/{id}/revisions/{number} content.revision.get charta/content',
+            'GET /readyz core.readyz charta/core',
+            'POST /api/v1/contents content.create charta/content',
+            'POST /api/v1/contents/{id}/revisions content.revision.create charta/content',
+        ], $routes);
         self::assertSame($routes, RouteSurface::operations($this->packages()));
     }
 

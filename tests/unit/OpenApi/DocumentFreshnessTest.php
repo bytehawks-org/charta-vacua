@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Tests\Unit\OpenApi;
 
+use ChartaVacua\Core\Application;
 use ChartaVacua\OpenApi\DocumentGenerator;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -23,7 +24,7 @@ final class DocumentFreshnessTest extends TestCase
         $committed = file_get_contents($root . '/docs/api/openapi.json');
 
         self::assertSame(
-            (new DocumentGenerator($root . '/packages'))->generate(),
+            (new DocumentGenerator($root . '/packages', Application::CORE_IDS))->generate(),
             $committed,
             'docs/api/openapi.json is out of date: run `bin/charta openapi:generate`.',
         );
