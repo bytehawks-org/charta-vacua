@@ -2,6 +2,6 @@
   "catalog": 1,
   "locale": "ar",
   "messages": {
-    "posts": "{count, plural, zero {zero} one {one} two {two} few {few} many {many} other {other}}"
+    "blog.ui.info.posts": "{count, plural, zero {zero} one {one} two {two} few {few} many {many} other {other}}"
   }
 }

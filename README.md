@@ -13,6 +13,8 @@ The kernel (`packages/kernel/src`) is a library. The composition root in `bootst
 - **Lifecycle:** component states in a JSON store under a state directory that the caller provides. A failing non-core component is marked Failed and boot continues without it. A failing core component stops the boot with `kernel.lifecycle.core_failed`.
 - **Interface i18n** (`packages/i18n`, [ADR-021](docs/adr/ADR-021-i18n-catalogs.md)): message catalogs in `<module root>/locales/<locale>.json`, with ICU MessageFormat patterns. The `en` catalog is the source for every owner. The `Translator` falls back through the locale chain, negotiates `Accept-Language` and reports text direction. The repository test `tests/unit/I18n/RepositoryCatalogsTest.php` validates every catalog in `packages/*/locales` and `modules/*/locales`; it runs with `composer test`.
 
+Message keys have four segments, `<module>.<component>.<kind>.<id>`. The kind is `info`, `warning`, `error` or `label` (ADR-021, revision 2). Error codes do not change. Each error message key is derived from its code, so `http.not_found` uses `core.http.error.not_found`. Examples from the core catalog: `core.cli.label.list_summary` (help text), `core.cli.info.component_changed` (success message), `core.cli.error.usage_unknown_command` (error message). The owner module name is the first segment; for `acme/blog-tools` it is `blog_tools`.
+
 A non-core module contributes its catalog directory through the registry `i18n.catalogs` (key `default`). The directory must be inside the module root. Core catalogs are given by the composition root. Authorized message overrides are not implemented in M0.
 
 ## Documentation

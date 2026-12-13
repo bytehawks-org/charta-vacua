@@ -19,7 +19,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  *
  * An {@see HttpProblem} keeps its status, code, field errors and headers. Any
  * other `\Throwable` becomes 500 `http.internal_error`. The body holds `type`
- * (`about:blank`), `title` (localized from `error.<code>`), `status`, `code`,
+ * (`about:blank`), `title` (localized from the key derived from the code), `status`, `code`,
  * `correlationId` and optional `errors[{field, code}]`. It never holds an
  * exception message, trace, path, SQL or submitted value. The original
  * throwable of a 500 goes to the optional `$onUnhandled` callback (for the

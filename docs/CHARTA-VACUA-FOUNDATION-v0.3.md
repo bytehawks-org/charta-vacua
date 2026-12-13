@@ -81,7 +81,7 @@ Composer and PSR-4, PDO, native extensions (including `ext-intl`), PHPUnit, PHPS
 | Cryptography, OIDC, SAML, sanitization | Native primitives and maintained specialized libraries |
 | JSON validation | Maintained parser with duplicate-key detection |
 | File storage | Project-owned port; library-backed adapters to evaluate |
-| Editor | ProseMirror/Tiptap or an alternative, to be validated |
+| Editor | Tiptap, MIT packages only, built on ProseMirror ([ADR-014](adr/ADR-014-frontends-rendering.md)); the stored format stays the canonical document |
 | Telemetry | OpenTelemetry, health and readiness endpoints |
 
 Every significant runtime dependency needs an ADR covering motivation, license, maintenance, CVEs, transitive dependencies, alternatives and replacement strategy. Composer does not imply a general-purpose framework. License: Apache License 2.0 ([ADR-002](adr/ADR-002-license.md)). Independent plugins are not required to use Apache-2.0.
@@ -255,13 +255,13 @@ Threat model before identity and plugins (M0): [`THREAT-MODEL.md`](THREAT-MODEL.
 
 ### 9.1 RBAC and authentication
 
-See [ADR-007](adr/ADR-007-identity-authentication-rbac.md). Native application RBAC: users, roles, atomic permissions and assignments; deny by default; per resource and action checks on the server; authentication separate from authorization. Initial editorial roles (admin, editor, author, reader) proposed and configurable. Extensions register namespaced permissions and cannot assign them to themselves. Audit of changes, effective revocation and negative tests for every protected operation.
+See [ADR-007](adr/ADR-007-identity-authentication-rbac.md). Native application RBAC: users, roles, atomic permissions and assignments; deny by default; per resource and action checks on the server; authentication separate from authorization. Initial editorial roles (admin, editor, author, reader) confirmed by the maintainer on 2026-12-13, and configurable. Extensions register namespaced permissions and cannot assign them to themselves. Audit of changes, effective revocation and negative tests for every protected operation.
 
-Local authentication with `password_hash` and `password_verify` (Argon2id preferred), single-use expiring reset tokens, revocable sessions and rate limiting. SSO through OpenID Connect and SAML 2.0 with maintained libraries. Charta Vacua is the relying party or service provider. It verifies issuer, audience, signatures, expiry, nonce and state, and PKCE for OIDC. For SAML it verifies assertion, recipient, correlation and replay, and handles metadata and certificates safely. External identities are linked to stable provider identifiers, never to email alone. Explicit mapping from groups to roles, controlled provisioning and account linking, no implicit escalation, a protected local emergency administrator. Logout, revocation and MFA are defined in ADR-007. Protocols are never implemented by hand.
+Local authentication with `password_hash` and `password_verify` (Argon2id preferred), single-use expiring reset tokens, revocable sessions and rate limiting. SSO is post-1.0 (maintainer decision, 2026-12-13): M2 delivers local authentication, sessions and RBAC only. When SSO is implemented, it uses OpenID Connect and SAML 2.0 with maintained libraries. Charta Vacua is the relying party or service provider. It verifies issuer, audience, signatures, expiry, nonce and state, and PKCE for OIDC. For SAML it verifies assertion, recipient, correlation and replay, and handles metadata and certificates safely. External identities are linked to stable provider identifiers, never to email alone. Explicit mapping from groups to roles, controlled provisioning and account linking, no implicit escalation, a protected local emergency administrator. Logout, revocation and MFA are defined in ADR-007. Protocols are never implemented by hand.
 
 ### 9.2 Multisite and multitenant (roadmap)
 
-The current phase is single-site and single-tenant. Multisite (several sites in one installation) and multitenant (isolation of administrative subjects) are distinct future requirements. Avoid global domain singletons and irreversible assumptions about uniqueness of slugs, configuration, media, cache, jobs, identities and permissions. Prepare application context and ownership boundaries without adding tenant columns everywhere or simulating isolation. Before implementation: ADR-005 on database topology, identifiers, scope, data migration, isolation and cross-tenant tests.
+The current phase is single-site and single-tenant. Multisite and multitenant are not implemented before a stable 1.0 (maintainer decision, 2026-12-13). Multisite (several sites in one installation) and multitenant (isolation of administrative subjects) are distinct future requirements. Avoid global domain singletons and irreversible assumptions about uniqueness of slugs, configuration, media, cache, jobs, identities and permissions. Prepare application context and ownership boundaries without adding tenant columns everywhere or simulating isolation. Before implementation: ADR-005 on database topology, identifiers, scope, data migration, isolation and cross-tenant tests.
 
 ### 9.3 Observability
 
@@ -279,11 +279,13 @@ See [ADR-015](adr/ADR-015-i18n.md). I18n is a **foundation**, mandatory from M0 
 - CI checks syntax, missing keys, placeholders and plurals.
 - Content translation is part of the content model from M1 (locale per item, translation groups). It stays distinct from interface localization. Locale is never a tenant.
 
+Message keys have exactly four segments, `<module>.<component>.<kind>.<id>`. The kind is `info`, `warning`, `error` or `label`. The first segment is the owner module name ([ADR-021](adr/ADR-021-i18n-catalogs.md), revision 2). Error codes are unchanged; their message keys are derived from them.
+
 ```json
 {
-  "content.publish": "Publish",
-  "content.saved": "Content {title} saved.",
-  "content.count": "{count, plural, one {# item} other {# items}}"
+  "content.editor.label.publish": "Publish",
+  "content.editor.info.saved": "Content {title} saved.",
+  "content.list.label.count": "{count, plural, one {# item} other {# items}}"
 }
 ```
 
@@ -397,7 +399,7 @@ The binding rules for contributors and agents are in [`AGENTS.md`](../AGENTS.md)
 
 In this document, **CI** means the verification pipeline. Until hosted CI is introduced (see [`ROADMAP.md`](../ROADMAP.md)), it runs **locally in dedicated podman containers**, and contributors report the commands and results in their pull requests.
 
-CI on PHP 8.5 and 8.6 and PostgreSQL 18 and 19, on real engine instances; PHPUnit unit and integration tests, contract tests shared by adapters, fresh and upgrade migrations, API and authorization tests, backup and restore, lint and PHPStan, secret and vulnerability scanning, license checks and SBOM; validation of the generated OpenAPI document and of JSON catalogs, shortcode tests, ownership isolation, UUIDs, lifecycle fault isolation, SSO and RBAC, editor E2E and rendering and accessibility regressions. No merge of unapproved incompatible changes. Coverage is never the only quality indicator.
+CI on PHP 8.5 and 8.6 and PostgreSQL 18 and 19, on real engine instances; PHPUnit unit and integration tests, contract tests shared by adapters, fresh and upgrade migrations, API and authorization tests, backup and restore, lint and PHPStan, secret and vulnerability scanning, license checks and SBOM; validation of the generated OpenAPI document and of JSON catalogs, shortcode tests, ownership isolation, UUIDs, lifecycle fault isolation, RBAC (SSO after 1.0), editor E2E and rendering and accessibility regressions. No merge of unapproved incompatible changes. Coverage is never the only quality indicator.
 
 ## 12. Incremental roadmap and Definition of Done
 
@@ -405,13 +407,15 @@ CI on PHP 8.5 and 8.6 and PostgreSQL 18 and 19, on real engine instances; PHPUni
 | --- | --- |
 | M0 Foundation | ADRs needed by M1 accepted (003, 004, 006, 009, 015), threat model, local verification matrix in podman containers, Composer skeleton, kernel bootstrap (configuration, container, registry, lifecycle with fault isolation), i18n catalog loader and validator, OpenAPI generation pipeline, error model, LICENSE, SECURITY and CONTRIBUTING |
 | M1 Content slice (local only) | Migrator and database package on PostgreSQL, content module with content types, locale-aware content and translation groups, revisions and drafts, CLI and local API, generated OpenAPI, localized errors |
-| M2 Identity and publishing | Local authentication, sessions, RBAC, OIDC and SAML, audit log, publishing workflow with authorized preview; the API becomes exposable |
+| M2 Identity and publishing | Local authentication, sessions, RBAC, audit log, publishing workflow with authorized preview; the API becomes exposable |
 | M3 Media, taxonomy and jobs | Storage port with local and S3-compatible adapters, media module, taxonomy, job queue with cron and pseudo-cron, outbox, data policy model, reconciliation |
 | M4 Frontends | Next.js Studio with the block content editor, Next.js public reference frontend, protected preview, render cache |
 | M5 Extensions | Plugin and theme lifecycle with quarantine, admin UI installation, custom functions, core and custom shortcodes, classic PHP renderer and theme, SDK and example extension |
 | M6 Hardening | Verified backup, restore and schema recovery, observability, hosting profiles, performance baselines, independent security review, documentation |
 | 1.0 | Stable contracts, verified support matrix, tested upgrade and restore, support policy |
-| Post-1.0 | MySQL 9.7 LTS and MariaDB 12.3 LTS adapters with cross-engine portability; Full Site Visual Editor; NATS queue adapter; multisite and multitenant; out-of-process untrusted extensions; remote extension catalog. Each needs its own RFC or ADR. See [`ROADMAP.md`](../ROADMAP.md) |
+| Post-1.0 | MySQL 9.7 LTS and MariaDB 12.3 LTS adapters with cross-engine portability; Full Site Visual Editor; NATS queue adapter; OIDC and SAML SSO; multisite and multitenant (after a stable 1.0); out-of-process untrusted extensions; remote extension catalog. Each needs its own RFC or ADR. See [`ROADMAP.md`](../ROADMAP.md) |
+
+**M0 Foundation is complete (2026-12-13).**
 
 The M1 slice stays local or not publicly exposed until the M2 security controls exist. The roadmap is not a time estimate. Definition of Done for each milestone: acceptance criteria met, tests verified, documentation updated, decisions approved and no known blocking vulnerability.
 
@@ -421,7 +425,7 @@ The decision records and their status are in [`docs/adr/`](adr/README.md). An AD
 
 ## 14. Requirements
 
-The maintainer approved fourteen foundational requirements (R01–R14) in v0.2, as titles. The statements below are derived from the v0.2 text and the maintainer decisions of 13 December 2026. **They are pending maintainer confirmation.** R15–R17 were added on 13 December 2026.
+The maintainer approved fourteen foundational requirements (R01–R14) in v0.2, as titles. The statements below are derived from the v0.2 text and the maintainer decisions of 13 December 2026. The maintainer confirmed R01–R17 on 13 December 2026. R15–R17 were added on that date. The decisions of that date are: R05 editor is Tiptap ([ADR-014](adr/ADR-014-frontends-rendering.md)); R07 and R12 SSO timing as below; R09 single database and role in the standard profile ([DATABASE-SPECIFICATION §6](DATABASE-SPECIFICATION.md#6-ownership-schema-and-foreign-keys-r09)); R14 key convention ([ADR-021](adr/ADR-021-i18n-catalogs.md), revision 2).
 
 | ID | Requirement | Sections | Expected acceptance evidence |
 | --- | --- | --- | --- |
@@ -431,12 +435,12 @@ The maintainer approved fourteen foundational requirements (R01–R14) in v0.2, 
 | R04 | Core and extension shortcodes are inline text macros, expanded at render time by registered handlers, without arbitrary code execution and without loss of source text. | 7.2, ADR-013 | Registry, parser, security tests |
 | R05 | Content is edited in a structured block editor before 1.0. A Full Site Visual Editor follows after 1.0, on a data model that separates content, layout, tokens and assets. | 8.2, ADR-014 | Editing, preview, publish; separated model from M1 |
 | R06 | The project is distributed under Apache-2.0. | 4, ADR-002 | LICENSE and SPDX check |
-| R07 | Multisite and multitenant are roadmap items; the current design does not prevent them and does not implement them. | 9.2, 12 | ADR-005 before implementation; no premature implementation |
+| R07 | Multisite and multitenant are roadmap items, implemented only after a stable 1.0; the current design does not prevent them and does not implement them. | 9.2, 12 | ADR-005 before implementation; no premature implementation |
 | R08 | Entities with global identity use UUIDs; internal entities use BIGINT identities; the choice is documented per entity. | 5.1.1, ADR-011 | Contract suite, round-trip tests |
 | R09 | Non-core components store data only in their own tables and access core data only through authorized contracts; no transaction spans owners. | 5.1.2, ADR-012 | Ownership, uninstall and deletion tests |
 | R10 | Code follows KISS and strict OOP with explicit, typed contracts. | 11 | Static analysis and review |
 | R11 | Authorization is native RBAC, deny by default, checked on the server per resource and action. | 9.1, ADR-007 | Authorization matrix and negative tests |
-| R12 | Users authenticate locally or through OIDC and SAML, implemented with maintained libraries. | 9.1, ADR-007 | Login, linking, revocation and SSO tests |
+| R12 | Users authenticate locally before 1.0. OIDC and SAML SSO, implemented with maintained libraries, is post-1.0. | 9.1, ADR-007 | Local login, session and revocation tests before 1.0; linking and SSO tests after 1.0 |
 | R13 | Code identifiers, PHPDoc and inline comments are in English; documentation is in English by default. | 11 | Review |
 | R14 | Interface localization uses strict JSON catalogs with ICU plurals, and content is locale-aware from M1. | 9.4, ADR-015 | Catalog validation, fallback and plural tests, translation group tests |
 | R15 | Files are stored through a storage port with local and S3-compatible adapters, never as executable files. | 5.5, ADR-016 | Adapter contract tests, upload security tests |

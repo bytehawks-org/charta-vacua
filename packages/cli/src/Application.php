@@ -80,7 +80,7 @@ final class Application
         } catch (UsageException $e) {
             $this->report($e, $output);
             $output->line();
-            $output->message(self::OWNER, 'cli.help.hint');
+            $output->message(self::OWNER, 'core.cli.label.help_hint');
 
             return ExitCode::Usage->value;
         } catch (\Throwable $e) {
@@ -113,12 +113,12 @@ final class Application
 
     private function showList(Output $output): int
     {
-        $output->message(self::OWNER, 'cli.help.usage', ['synopsis' => 'charta <command> [arguments] [--options]']);
+        $output->message(self::OWNER, 'core.cli.label.help_usage', ['synopsis' => 'charta <command> [arguments] [--options]']);
         $output->line();
-        $output->message(self::OWNER, 'cli.help.commands');
+        $output->message(self::OWNER, 'core.cli.label.help_commands');
         $rows = [
-            'help' => $output->text(self::OWNER, 'cli.command.help.summary'),
-            'list' => $output->text(self::OWNER, 'cli.command.list.summary'),
+            'help' => $output->text(self::OWNER, 'core.cli.label.help_summary'),
+            'list' => $output->text(self::OWNER, 'core.cli.label.list_summary'),
         ];
         foreach ($this->commands as $name => $command) {
             $definition = $command->definition();
@@ -139,9 +139,9 @@ final class Application
             return $this->showList($output);
         }
         if ($name === 'help' || $name === 'list') {
-            $output->message(self::OWNER, 'cli.help.usage', ['synopsis' => 'charta ' . $name]);
+            $output->message(self::OWNER, 'core.cli.label.help_usage', ['synopsis' => 'charta ' . $name]);
             $output->line();
-            $output->message(self::OWNER, 'cli.command.' . $name . '.summary');
+            $output->message(self::OWNER, 'core.cli.label.' . $name . '_summary');
 
             return ExitCode::Success->value;
         }
@@ -163,19 +163,19 @@ final class Application
         if ($definition->options !== []) {
             $synopsis .= ' [--options]';
         }
-        $output->message(self::OWNER, 'cli.help.usage', ['synopsis' => $synopsis]);
+        $output->message(self::OWNER, 'core.cli.label.help_usage', ['synopsis' => $synopsis]);
         $output->line();
         $output->message($definition->owner, $definition->summaryKey);
         if ($definition->arguments !== []) {
             $output->line();
-            $output->message(self::OWNER, 'cli.help.arguments');
+            $output->message(self::OWNER, 'core.cli.label.help_arguments');
             foreach ($definition->arguments as $argument) {
                 $output->line('  ' . $argument->name . '  ' . $output->text($definition->owner, $argument->descriptionKey));
             }
         }
         if ($definition->options !== []) {
             $output->line();
-            $output->message(self::OWNER, 'cli.help.options');
+            $output->message(self::OWNER, 'core.cli.label.help_options');
             foreach ($definition->options as $option) {
                 $label = '--' . $option->name . ($option->takesValue ? '=<value>' : '');
                 $output->line('  ' . $label . '  ' . $output->text($definition->owner, $option->descriptionKey));

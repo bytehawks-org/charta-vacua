@@ -12,7 +12,8 @@ namespace ChartaVacua\I18n;
  * (`extra_key`) and, for each shared key, exactly the same argument names
  * (`placeholder_mismatch`); no numbered argument in any pattern
  * (`positional_argument`); every pattern scans (`invalid_pattern`, from
- * {@see IcuArguments}).
+ * {@see IcuArguments}); the first key segment is the module of the owner
+ * (`key_owner_mismatch`).
  *
  * Design: the validator returns the list of all issues instead of throwing,
  * so a caller (the repository-wide PHPUnit check, a CLI command) can report
@@ -56,6 +57,9 @@ final class CatalogSetValidator
             if ($source !== null) {
                 foreach ($source->messages as $key => $pattern) {
                     $key = (string) $key;
+                    if (!$this->hasOwnerModule($key, $owner)) {
+                        $issues[] = new CatalogIssue(I18nErrorCode::KeyOwnerMismatch, $owner, self::SOURCE_LOCALE, $key);
+                    }
                     $sourceNames[$key] = $this->namesOf($pattern, $owner, self::SOURCE_LOCALE, $key, $issues);
                 }
             }
@@ -66,6 +70,9 @@ final class CatalogSetValidator
                 }
                 foreach ($catalog->messages as $key => $pattern) {
                     $key = (string) $key;
+                    if (!$this->hasOwnerModule($key, $owner)) {
+                        $issues[] = new CatalogIssue(I18nErrorCode::KeyOwnerMismatch, $owner, $locale, $key);
+                    }
                     if (!array_key_exists($key, $sourceNames)) {
                         $issues[] = new CatalogIssue(I18nErrorCode::ExtraKey, $owner, $locale, $key);
                         continue;
@@ -79,6 +86,16 @@ final class CatalogSetValidator
         }
 
         return $issues;
+    }
+
+    /**
+     * True when the first segment of the key is the module segment of the owner (ADR-021 revision 2).
+     */
+    private function hasOwnerModule(string $key, string $owner): bool
+    {
+        $segments = explode('.', $key, 2);
+
+        return $segments[0] === MessageKey::moduleSegment($owner);
     }
 
     /**

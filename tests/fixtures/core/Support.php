@@ -54,7 +54,7 @@ final class HelloCommand implements Command
 
     public function definition(): CommandDefinition
     {
-        return new CommandDefinition('cli.command.help.summary');
+        return new CommandDefinition('core.cli.label.help_summary');
     }
 
     public function run(Input $input, Output $output): int

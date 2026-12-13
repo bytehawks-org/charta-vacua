@@ -30,6 +30,7 @@ enum I18nErrorCode: string implements ErrorCode
     case ExtraKey = 'i18n.catalog.extra_key';
     case PlaceholderMismatch = 'i18n.catalog.placeholder_mismatch';
     case PositionalArgument = 'i18n.catalog.positional_argument';
+    case KeyOwnerMismatch = 'i18n.catalog.key_owner_mismatch';
     case DuplicateLocale = 'i18n.catalog.duplicate_locale';
     case OwnerMismatch = 'i18n.catalog.owner_mismatch';
     case CatalogPathOutsideModule = 'i18n.catalog.path_outside_module';

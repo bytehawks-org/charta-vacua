@@ -21,9 +21,9 @@ final class ErrorLogMessageReporterTest extends TestCase
             $lines[] = $line;
         });
 
-        $reporter->report(I18nErrorCode::MessageMissing, 'charta/core', 'cli.help.usage', 'it');
+        $reporter->report(I18nErrorCode::MessageMissing, 'charta/core', 'core.cli.label.help_usage', 'it');
 
-        self::assertSame(['charta.i18n i18n.message.missing owner=charta/core key=cli.help.usage locale=it'], $lines);
+        self::assertSame(['charta.i18n i18n.message.missing owner=charta/core key=core.cli.label.help_usage locale=it'], $lines);
     }
 
     #[Test]

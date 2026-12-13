@@ -52,7 +52,7 @@ Assumptions:
  visitor ─HTTP──► TB1 ──► public/index.php ──► pipeline ──► module handlers ──► TB4 ──► PostgreSQL
  Studio  ─HTTP──►                         (correlation, locale,        │                 TB5 ──► var/, storage/
                                            error, body limit, routing) │
- IdP     ─redirect/assertion─► TB2 (M2) ──────────────────────────────►│
+ IdP     ─redirect/assertion─► TB2 (post-1.0) ─────────────────────────►│
  operator ─shell─► TB3 ──► bin/charta ─────────────────────────────────┘
  admin   ─package upload─► TB6 (M5) ──► staging ──► validation ──► atomic swap ──► extensions/
  maintainer ─release─► TB7 ──► archives, image, SBOM ──► operators
@@ -62,7 +62,7 @@ Assumptions:
 | ID | Boundary | Crossing data |
 | --- | --- | --- |
 | TB1 | Network → HTTP entrypoint | Requests from anyone |
-| TB2 | Identity provider → application (M2) | Redirects, tokens, assertions |
+| TB2 | Identity provider → application (post-1.0) | Redirects, tokens, assertions |
 | TB3 | Shell → CLI | Commands of the operator |
 | TB4 | Application → database | SQL with parameters |
 | TB5 | Application → file system | State, markers, cache, logs, media |
@@ -93,20 +93,20 @@ Status: **M0** means implemented and tested now. A milestone name means required
 | Unauthenticated preview of drafts (I) | Preview requires authentication and the read permission on the draft | TM-13 | M2 | ADR-014 |
 | Swagger UI used as an attack console (E) | Swagger UI and document denied by default (`api.docs.read`); no stored tokens; no automatic calls | TM-14 | M2 | ADR-010 rev. 2 |
 
-### TB2 — Identity providers (M2)
+### TB2 — Identity providers (SSO, post-1.0)
 
 | Threat | Control | ID | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| Forged or replayed assertions (S) | Maintained OIDC and SAML libraries; verify issuer, audience, signature, expiry, nonce, state, PKCE; SAML recipient, correlation and replay cache | TM-15 | M2 | ADR-007 |
-| Account takeover by email match (S, E) | Link external identities to stable provider subject IDs, never to email alone | TM-16 | M2 | ADR-007 |
-| Escalation through group claims (E) | Explicit group-to-role mapping; no implicit administrator; protected local emergency administrator | TM-17 | M2 | ADR-007 |
+| Forged or replayed assertions (S) | Maintained OIDC and SAML libraries; verify issuer, audience, signature, expiry, nonce, state, PKCE; SAML recipient, correlation and replay cache | TM-15 | post-1.0 | ADR-007 |
+| Account takeover by email match (S, E) | Link external identities to stable provider subject IDs, never to email alone | TM-16 | post-1.0 | ADR-007 |
+| Escalation through group claims (E) | Explicit group-to-role mapping; no implicit administrator; protected local emergency administrator | TM-17 | post-1.0 | ADR-007 |
 | Session fixation and theft (S) | Session rotation on login and privilege change; `Secure`, `HttpOnly`, `SameSite` cookies; server-side revocation | TM-18 | M2 | ADR-007 |
 
 ### TB3 — CLI
 
 | Threat | Control | ID | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| A broken module locks the operator out (D) | Recovery commands (`component:list|install|enable|disable`) run without booting non-core modules | TM-19 | M0 | CLI recovery tests (ADR-022) |
+| A broken module locks the operator out (D) | Recovery commands (`component:list`, `install`, `enable`, `disable`) run without booting non-core modules | TM-19 | M0 | CLI recovery tests (ADR-022) |
 | Secrets printed in diagnostics (I) | Invalid configuration reports the key and code, never the value; exit code 78 | TM-20 | M0 | Configuration and CLI tests |
 | Destructive migration by mistake (T, D) | Explicit flag, verified backup and tested restore; migration credentials separate from runtime credentials where possible | TM-21 | M1 | ADR-004 |
 

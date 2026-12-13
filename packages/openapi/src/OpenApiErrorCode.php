@@ -8,7 +8,7 @@ use ChartaVacua\Kernel\Error\ErrorCode;
 
 /**
  * Error codes of the OpenAPI pipeline (ADR-010 revision 2). The messages live in
- * the `charta/core` catalogs under `error.<code>`.
+ * the `charta/core` catalogs under the key derived from the code (ADR-021 revision 2).
  *
  * Context keys (never values of the documents): `owner`, `other` (the second owner
  * of a collision), `file` (base name of a fragment), `pointer` (JSON Pointer or

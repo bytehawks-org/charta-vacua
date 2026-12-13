@@ -8,6 +8,7 @@ use ChartaVacua\I18n\Catalog;
 use ChartaVacua\I18n\CatalogParser;
 use ChartaVacua\I18n\CatalogSetValidator;
 use ChartaVacua\I18n\I18nErrorCode;
+use ChartaVacua\I18n\MessageKey;
 use ChartaVacua\Kernel\Error\ErrorCode;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -99,8 +100,9 @@ final class RepositoryCatalogsTest extends TestCase
         $missing = [];
         foreach (self::kernelErrorCodes() as $code) {
             foreach (['en', 'it'] as $locale) {
-                if (!isset($messages[$locale]['error.' . $code->value])) {
-                    $missing[] = $locale . ' error.' . $code->value;
+                $key = MessageKey::forError($code);
+                if (!isset($messages[$locale][$key])) {
+                    $missing[] = $locale . ' ' . $key;
                 }
             }
         }
@@ -108,9 +110,22 @@ final class RepositoryCatalogsTest extends TestCase
     }
 
     #[Test]
-    public function theKernelCatalogHasNoMessageWithoutAnErrorCode(): void
+    public function twoErrorCodesOfOneOwnerNeverDeriveTheSameKey(): void
     {
-        $codes = array_map(static fn(ErrorCode $c): string => 'error.' . $c->value, self::kernelErrorCodes());
+        $seen = [];
+        foreach (self::kernelErrorCodes() as $code) {
+            $key = MessageKey::forError($code);
+            $seen[$key][] = $code->value;
+        }
+
+        $collisions = array_filter($seen, static fn(array $codes): bool => count($codes) > 1);
+        self::assertSame([], $collisions);
+    }
+
+    #[Test]
+    public function theKernelCatalogHasNoErrorMessageWithoutAnErrorCode(): void
+    {
+        $keys = array_map(static fn(ErrorCode $c): string => MessageKey::forError($c), self::kernelErrorCodes());
         $en = null;
         foreach (self::loadAll()['charta/core'] as $catalog) {
             if ($catalog->locale->value === 'en') {
@@ -119,10 +134,12 @@ final class RepositoryCatalogsTest extends TestCase
         }
         self::assertNotNull($en);
 
-        // Messages that are not error codes must be added to this test on purpose.
-        // `cli.` keys are the help and output texts of the CLI package (ChartaVacua\Cli).
-        $extra = array_diff(array_map('strval', array_keys($en->messages)), $codes);
-        $extra = array_filter($extra, static fn(string $key): bool => !str_starts_with($key, 'cli.'));
+        // Every `error` kind key must derive from an error code. Label, info and
+        // warning keys (help text, output) are not error codes and are not checked here.
+        $extra = array_filter(
+            array_map('strval', array_keys($en->messages)),
+            static fn(string $key): bool => explode('.', $key)[2] === MessageKey::KIND_ERROR && !in_array($key, $keys, true),
+        );
 
         self::assertSame([], array_values($extra));
     }

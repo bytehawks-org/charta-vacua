@@ -133,6 +133,8 @@ See [ADR-012](adr/ADR-012-ownership-deletion.md).
 
 **One shared database per installation.** Every table has one registered owner: the core, an official module or an extension. Naming: `cv_<module>_<entity>` for the core and modules. Extensions use a dedicated prefix derived from their namespaced ID, with deterministic identifiers, collision checks and compatible lengths. PostgreSQL limits identifiers to 63 bytes. No PostgreSQL schemas per owner by default, to keep future engines portable. The migrator, not the plugin, controls the ownership registry.
 
+Maintainer decision (R09, 2026-12-13): the standard profile uses one database and one runtime role. Each component or plugin has its own prefixed tables, as independent of core tables as possible. Hardened per-extension roles, described below, stay optional.
+
 Non-core components get the strongest isolation possible. For example, a plugin for extended user profiles creates `ext_<vendor>_<name>_profile`, references users by UUID, and reads users only through the identity module's contract.
 
 ```mermaid

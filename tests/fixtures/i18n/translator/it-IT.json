@@ -2,6 +2,6 @@
   "catalog": 1,
   "locale": "it-IT",
   "messages": {
-    "regional": "Ciao {name}, da IT."
+    "blog.ui.label.regional": "Ciao {name}, da IT."
   }
 }

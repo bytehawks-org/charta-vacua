@@ -46,7 +46,8 @@ final class RegistryCatalogSourceTest extends TestCase
     {
         $dir = $this->sandbox->dir . '/' . $name . '/locales';
         mkdir($dir, 0700, true);
-        file_put_contents($dir . '/en.json', json_encode(['catalog' => 1, 'locale' => 'en', 'messages' => ['hello' => $message]], JSON_THROW_ON_ERROR));
+        $module = str_replace('-', '_', explode('/', $name, 2)[1] ?? $name);
+        file_put_contents($dir . '/en.json', json_encode(['catalog' => 1, 'locale' => 'en', 'messages' => [$module . '.ui.label.hello' => $message]], JSON_THROW_ON_ERROR));
 
         return $dir;
     }
@@ -130,8 +131,8 @@ final class RegistryCatalogSourceTest extends TestCase
         ], $reporter->reports);
 
         $translator = new MessageFormatTranslator(new CatalogRepository($source), LocaleTag::fromString('en'));
-        self::assertSame('Hello from good.', $translator->translate('acme/good', 'hello'));
-        self::assertSame('hello', $translator->translate('acme/bad', 'hello'), 'The catalog of a failed module is invisible.');
+        self::assertSame('Hello from good.', $translator->translate('acme/good', 'good.ui.label.hello'));
+        self::assertSame('bad.ui.label.hello', $translator->translate('acme/bad', 'bad.ui.label.hello'), 'The catalog of a failed module is invisible.');
     }
 
     #[Test]

@@ -28,6 +28,11 @@ The drafts proposed three presentation paths: a React SPA for administration (St
 - A native deployment with the Next.js frontends needs Node.js where server rendering is used. The admin application **should** also build as a static export, so that PHP-only hosting can serve it. This is to be validated in M4.
 - No editor runtime is loaded on public pages.
 
+### Block editor library
+
+- **Tiptap** (MIT core, built on ProseMirror, also MIT) is the block editor library of Studio (maintainer decision, 2026-12-13). Only the MIT-licensed packages are used. Tiptap Pro extensions and the hosted collaboration service are commercial and are not dependencies of the project.
+- The stored format stays the canonical document (ADR-006). A mapping between the Tiptap schema and the canonical document is tested with round-trip fixtures, so that the editor can be replaced without a data migration.
+
 ### Full Site Visual Editor
 
 - **Moved to the post-1.0 roadmap.** Before 1.0, Studio provides the structured block editor for content.
@@ -36,5 +41,4 @@ The drafts proposed three presentation paths: a React SPA for administration (St
 ## Open points
 
 - Admin static export feasibility.
-- Editor library (ProseMirror or Tiptap, or an alternative, after a license and maintenance review).
 - FSVE scope, performance budgets and benchmarks (post-1.0 ADR).

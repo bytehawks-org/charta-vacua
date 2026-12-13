@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\Cli;
 
 use ChartaVacua\Tests\Fixtures\Cli\CliTestCase;
+use ChartaVacua\I18n\MessageKey;
 use ChartaVacua\Cli\Application;
 use ChartaVacua\Cli\ArgumentDefinition;
 use ChartaVacua\Cli\CliErrorCode;
@@ -44,9 +45,9 @@ final class ApplicationTest extends CliTestCase
             public function definition(): CommandDefinition
             {
                 return new CommandDefinition(
-                    'cli.command.list.summary',
-                    arguments: [new ArgumentDefinition('id', 'cli.argument.component_id')],
-                    options: [new OptionDefinition('state', 'cli.option.state', takesValue: true)],
+                    'core.cli.label.list_summary',
+                    arguments: [new ArgumentDefinition('id', 'core.cli.label.argument_component_id')],
+                    options: [new OptionDefinition('state', 'core.cli.label.option_state', takesValue: true)],
                 );
             }
 
@@ -179,7 +180,7 @@ final class ApplicationTest extends CliTestCase
     {
         foreach (['en', 'it'] as $locale) {
             foreach (CliErrorCode::cases() as $code) {
-                self::assertNotSame($code->value, $this->makeOutput($locale)->text('charta/core', 'error.' . $code->value), $locale . ' ' . $code->value);
+                self::assertNotSame($code->value, $this->makeOutput($locale)->text('charta/core', MessageKey::forError($code)), $locale . ' ' . $code->value);
             }
         }
     }

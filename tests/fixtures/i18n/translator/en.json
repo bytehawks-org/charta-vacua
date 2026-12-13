@@ -2,12 +2,12 @@
   "catalog": 1,
   "locale": "en",
   "messages": {
-    "greeting": "Hello {name}.",
-    "posts": "{count, plural, one {# post} other {# posts}}",
-    "published": "Published on {when, date, long}.",
-    "regional": "Hello {name}.",
-    "only_it": "Italian only (English text).",
-    "only_en": "English only.",
-    "error.acme.blog.bad": "Bad thing, {name}."
+    "blog.ui.label.greeting": "Hello {name}.",
+    "blog.ui.info.posts": "{count, plural, one {# post} other {# posts}}",
+    "blog.ui.label.published": "Published on {when, date, long}.",
+    "blog.ui.label.regional": "Hello {name}.",
+    "blog.ui.label.only_it": "Italian only (English text).",
+    "blog.ui.label.only_en": "English only.",
+    "blog.acme.error.blog_bad": "Bad thing, {name}."
   }
 }

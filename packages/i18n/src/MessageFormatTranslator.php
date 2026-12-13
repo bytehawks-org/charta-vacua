@@ -31,7 +31,7 @@ final class MessageFormatTranslator implements Translator
 
     public function translateError(ErrorCode $code, array $args = [], ?LocaleTag $locale = null): string
     {
-        return $this->resolve($code->owner(), 'error.' . $code->value, (string) $code->value, $args, $locale ?? $this->defaultLocale);
+        return $this->resolve($code->owner(), MessageKey::forError($code), (string) $code->value, $args, $locale ?? $this->defaultLocale);
     }
 
     /**

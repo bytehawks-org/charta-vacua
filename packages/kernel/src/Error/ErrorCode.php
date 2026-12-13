@@ -17,7 +17,7 @@ interface ErrorCode extends \BackedEnum
      * Module ID that owns the code (for example `charta/core`).
      *
      * The message of a code lives in the catalog of its owner, under the key
-     * `error.<code>` (ADR-021 section 1).
+     * `<module>.<component>.error.<id>`, derived by MessageKey::forError (ADR-021 revision 2).
      */
     public function owner(): string;
 }

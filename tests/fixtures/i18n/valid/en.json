@@ -2,7 +2,7 @@
   "catalog": 1,
   "locale": "en",
   "messages": {
-    "greeting": "Hello {name}.",
-    "items": "{count, plural, one {# item} other {# items}}"
+    "core.ui.label.greeting": "Hello {name}.",
+    "core.ui.info.items": "{count, plural, one {# item} other {# items}}"
   }
 }

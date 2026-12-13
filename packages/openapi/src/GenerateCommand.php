@@ -37,10 +37,10 @@ final class GenerateCommand implements Command
     public function definition(): CommandDefinition
     {
         return new CommandDefinition(
-            'cli.command.openapi_generate.summary',
+            'core.cli.label.openapi_generate_summary',
             options: [
-                new OptionDefinition('output', 'cli.option.output', takesValue: true),
-                new OptionDefinition('check', 'cli.option.check'),
+                new OptionDefinition('output', 'core.cli.label.option_output', takesValue: true),
+                new OptionDefinition('check', 'core.cli.label.option_check'),
             ],
         );
     }
@@ -56,7 +56,7 @@ final class GenerateCommand implements Command
             if ($current !== $text) {
                 throw new OpenApiException(OpenApiErrorCode::OutputOutOfDate, 'The OpenAPI document is out of date.', ['file' => $given]);
             }
-            $output->message('charta/core', 'cli.openapi.up_to_date', ['path' => $given]);
+            $output->message('charta/core', 'core.cli.info.openapi_up_to_date', ['path' => $given]);
 
             return ExitCode::Success->value;
         }
@@ -65,7 +65,7 @@ final class GenerateCommand implements Command
         if ((!is_dir($dir) && !@mkdir($dir, 0o775, true) && !is_dir($dir)) || @file_put_contents($path, $text) === false) {
             throw new OpenApiException(OpenApiErrorCode::OutputUnwritable, 'The output file cannot be written.', ['file' => $given]);
         }
-        $output->message('charta/core', 'cli.openapi.written', ['path' => $given]);
+        $output->message('charta/core', 'core.cli.info.openapi_written', ['path' => $given]);
 
         return ExitCode::Success->value;
     }

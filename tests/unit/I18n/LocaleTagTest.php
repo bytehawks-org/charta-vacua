@@ -70,14 +70,15 @@ final class LocaleTagTest extends TestCase
     #[Test]
     public function messageKeySyntax(): void
     {
-        foreach (['a', 'http.not_found', 'cli.component.enabled', 'a1.b_2', '0'] as $key) {
+        foreach (['core.cli.info.enabled', 'a1.b_2.label.c', 'core.http.error.not_found', 'blog.ui.warning.x'] as $key) {
             self::assertNotNull(MessageKey::tryFrom($key), $key);
         }
-        foreach (['', 'A', 'a.', '.a', 'a..b', 'a-b', 'a b', "a\n", str_repeat('a', 129)] as $key) {
+        foreach (['', 'A', 'a.', '.a', 'a..b', 'a-b', 'a b', "a\n", 'a.b.c', 'a.b.note.c', 'a.b.label.', 'a.b.label.c.d', 'a.b.error.C', 'a.b.label.c-d', str_repeat('a', 129)] as $key) {
             self::assertNull(MessageKey::tryFrom($key), $key);
         }
-        self::assertNotNull(MessageKey::tryFrom(str_repeat('a', 128)));
-        self::assertSame('x.y', (string) new MessageKey('x.y'));
+        self::assertNotNull(MessageKey::tryFrom('a.b.label.' . str_repeat('a', 118)));
+        self::assertNull(MessageKey::tryFrom('a.b.label.' . str_repeat('a', 119)));
+        self::assertSame('x.y.label.z', (string) new MessageKey('x.y.label.z'));
         $this->expectException(\InvalidArgumentException::class);
         new MessageKey('Bad');
     }

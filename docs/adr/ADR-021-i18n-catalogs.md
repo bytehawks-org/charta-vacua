@@ -1,6 +1,6 @@
 # ADR-021: Interface message catalogs (M0)
 
-- **Status:** Accepted
+- **Status:** Accepted; revision 2 accepted 2026-12-13 (key convention)
 - **Date:** 2026-12-13
 - **Requirements:** R14 (acceptance criterion K07)
 - **Refines:** [ADR-015](ADR-015-i18n.md) open point "final key naming convention"; amends [ADR-020](ADR-020-kernel-contracts-m0.md) §1 (error codes gain an owner)
@@ -14,8 +14,7 @@ ADR-015 makes interface localization a foundation: strict UTF-8 JSON catalogs, o
 ### 1. Namespaces and keys
 
 - The namespace of a message is its **owner module ID** (`charta/core`, `acme/blog`). A message is addressed by the pair (owner, key). Keys are local to the owner, so two owners never collide and a module cannot define or replace messages of another owner.
-- Key syntax: `^[a-z0-9_]+(\.[a-z0-9_]+)*$`, at most 128 bytes. Dots group keys (`http.not_found`, `cli.component.enabled`).
-- Error messages use the key `error.<code>`, for example `error.kernel.config.invalid`, in the namespace of the code's owner.
+- Key syntax and the link between error codes and keys: see **Revision 2** below. It replaces the original rules (free dotted keys, error keys `error.<code>`).
 - `ErrorCode` gains `public function owner(): string`. Every error enum returns its module ID (kernel codes return `charta/core`). This is a small change to the ADR-020 contract, done before anything outside the kernel implements it.
 
 ### 2. Catalog files
@@ -31,8 +30,8 @@ ADR-015 makes interface localization a foundation: strict UTF-8 JSON catalogs, o
   "catalog": 1,
   "locale": "it",
   "messages": {
-    "http.not_found": "Risorsa non trovata.",
-    "cli.component.enabled": "Componente {id} abilitato."
+    "core.http.error.not_found": "Risorsa non trovata.",
+    "core.cli.info.component_changed": "Il componente {id} ora è {state}."
   }
 }
 ```
@@ -63,6 +62,32 @@ ADR-015 makes interface localization a foundation: strict UTF-8 JSON catalogs, o
 - A compiled catalog cache (PHP arrays for OPcache). M0 loads one (owner, locale) catalog lazily on first use, per request. A cache comes when a benchmark shows the need.
 - Content translation (M1).
 
+### Revision 2: key convention (maintainer decision, 2026-12-13)
+
+Every key has exactly four segments:
+
+```text
+<module>.<component>.<kind>.<id>
+```
+
+- Each segment matches `[a-z0-9_]+`. The whole key is at most 128 bytes.
+- **`<module>`** is the name part of the owner module or theme ID, with `-` replaced by `_`: `charta/core` → `core`, `acme/blog-tools` → `blog_tools`. The validator rejects a key whose first segment does not match its owner. The namespace is still the owner ID (§1), so two vendors with the same name part never collide. The prefix makes a key readable and searchable on its own.
+- **`<component>`** is the part of the module that shows the message: a subsystem, class family or function (`kernel`, `http`, `cli`, `i18n`, `openapi`, `editor`).
+- **`<kind>`** is the severity: `info`, `warning` or `error`. Text without a severity (labels, buttons, titles, help text) uses `label`.
+- **`<id>`** names the message.
+
+Error codes do not change. They are stable API values (the problem+json `code`, ADR-022). The message key of a code is derived from it: the first segment of the code is the component, and the other segments, joined with `_`, are the ID. The kind is always `error`.
+
+| Code (owner `charta/core`) | Message key |
+| --- | --- |
+| `kernel.state.corrupt` | `core.kernel.error.state_corrupt` |
+| `http.not_found` | `core.http.error.not_found` |
+| `cli.usage.unknown_command` | `core.cli.error.usage_unknown_command` |
+
+Examples of other keys: `core.cli.label.component_enable_summary`, `core.cli.info.component_changed`, `core.cli.info.openapi_written`.
+
+The validator also rejects two error codes of one owner that derive the same key.
+
 ## Alternatives
 
 - **Global keys with an owner prefix** (`acme.blog.title`). Pro: one flat lookup. Con: prefix rules for core and non-core modules collide easily (`charta/content` vs vendor `content`), and the prefix must be repeated in every key. Rejected.
@@ -76,7 +101,7 @@ ADR-015 makes interface localization a foundation: strict UTF-8 JSON catalogs, o
 
 ## Tests
 
-Key and locale syntax; strict parsing failures; source locale missing; extra key; placeholder mismatch; invalid ICU pattern; plural output for `en`, `it`, `ar` and `pl`; fallback chain; `Accept-Language` negotiation; missing key; direction for `ar`, `he`, `fa`, `en`; catalogs of a failed module not loaded.
+Key syntax (four segments, owner prefix, kind values) and locale syntax; derived error keys and their collisions; strict parsing failures; source locale missing; extra key; placeholder mismatch; invalid ICU pattern; plural output for `en`, `it`, `ar` and `pl`; fallback chain; `Accept-Language` negotiation; missing key; direction for `ar`, `he`, `fa`, `en`; catalogs of a failed module not loaded.
 
 ## Maintainer approval
 

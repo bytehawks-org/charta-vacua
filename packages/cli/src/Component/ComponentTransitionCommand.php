@@ -37,17 +37,17 @@ final class ComponentTransitionCommand implements Command
 
     public static function install(ComponentLifecycle $lifecycle): self
     {
-        return new self('component:install', 'cli.command.component_install.summary', ComponentState::Installed, $lifecycle);
+        return new self('component:install', 'core.cli.label.component_install_summary', ComponentState::Installed, $lifecycle);
     }
 
     public static function enable(ComponentLifecycle $lifecycle): self
     {
-        return new self('component:enable', 'cli.command.component_enable.summary', ComponentState::Enabled, $lifecycle);
+        return new self('component:enable', 'core.cli.label.component_enable_summary', ComponentState::Enabled, $lifecycle);
     }
 
     public static function disable(ComponentLifecycle $lifecycle): self
     {
-        return new self('component:disable', 'cli.command.component_disable.summary', ComponentState::Disabled, $lifecycle);
+        return new self('component:disable', 'core.cli.label.component_disable_summary', ComponentState::Disabled, $lifecycle);
     }
 
     public function name(): string
@@ -59,7 +59,7 @@ final class ComponentTransitionCommand implements Command
     {
         return new CommandDefinition(
             $this->summaryKey,
-            arguments: [new ArgumentDefinition('id', 'cli.argument.component_id')],
+            arguments: [new ArgumentDefinition('id', 'core.cli.label.argument_component_id')],
         );
     }
 
@@ -71,7 +71,7 @@ final class ComponentTransitionCommand implements Command
             throw new LifecycleException(LifecycleErrorCode::UnknownComponent, 'Invalid component ID.', ['component' => $id]);
         }
         $this->lifecycle->transition($id, $this->target);
-        $output->message('charta/core', 'cli.component.changed', ['id' => $id, 'state' => $this->target->value]);
+        $output->message('charta/core', 'core.cli.info.component_changed', ['id' => $id, 'state' => $this->target->value]);
 
         return ExitCode::Success->value;
     }

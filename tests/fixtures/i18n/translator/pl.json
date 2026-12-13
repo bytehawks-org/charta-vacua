@@ -2,6 +2,6 @@
   "catalog": 1,
   "locale": "pl",
   "messages": {
-    "posts": "{count, plural, one {one} few {few} many {many} other {other}}"
+    "blog.ui.info.posts": "{count, plural, one {one} few {few} many {many} other {other}}"
   }
 }

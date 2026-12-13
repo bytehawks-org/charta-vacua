@@ -46,7 +46,7 @@ final class CatalogParserTest extends TestCase
     public function parsesAValidCatalog(): void
     {
         $catalog = $this->parser->parse(
-            '{"catalog":1,"locale":"it","messages":{"http.not_found":"Risorsa non trovata.","cli.n":"{count, plural, one {# voce} other {# voci}}"}}',
+            '{"catalog":1,"locale":"it","messages":{"blog.ui.label.not_found":"Risorsa non trovata.","blog.ui.info.n":"{count, plural, one {# voce} other {# voci}}"}}',
             self::OWNER,
             'it.json',
             'it',
@@ -54,7 +54,7 @@ final class CatalogParserTest extends TestCase
 
         self::assertSame(self::OWNER, $catalog->owner);
         self::assertSame('it', $catalog->locale->value);
-        self::assertSame('Risorsa non trovata.', $catalog->messages['http.not_found']);
+        self::assertSame('Risorsa non trovata.', $catalog->messages['blog.ui.label.not_found']);
         self::assertCount(2, $catalog->messages);
     }
 
@@ -73,7 +73,7 @@ final class CatalogParserTest extends TestCase
         $catalog = $this->parser->parseFile(__DIR__ . '/../../fixtures/i18n/valid/en.json', 'charta/core', 'en.json', 'en');
 
         self::assertSame('en', $catalog->locale->value);
-        self::assertArrayHasKey('greeting', $catalog->messages);
+        self::assertArrayHasKey('core.ui.label.greeting', $catalog->messages);
     }
 
     #[Test]
@@ -96,9 +96,9 @@ final class CatalogParserTest extends TestCase
     public static function singleViolations(): iterable
     {
         yield 'syntax' => ['{', 'i18n.catalog.invalid_json $'];
-        yield 'duplicate key' => ['{"catalog":1,"locale":"it","messages":{"a":"x","a":"y"}}', 'i18n.catalog.invalid_json $'];
+        yield 'duplicate key' => ['{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":"x","blog.ui.label.a":"y"}}', 'i18n.catalog.invalid_json $'];
         yield 'bom' => ["\xEF\xBB\xBF" . '{"catalog":1,"locale":"it","messages":{}}', 'i18n.catalog.invalid_json $'];
-        yield 'invalid utf8' => ["{\"catalog\":1,\"locale\":\"it\",\"messages\":{\"a\":\"\xFF\"}}", 'i18n.catalog.invalid_json $'];
+        yield 'invalid utf8' => ["{\"catalog\":1,\"locale\":\"it\",\"messages\":{\"blog.ui.label.a\":\"\xFF\"}}", 'i18n.catalog.invalid_json $'];
         yield 'list root' => ['[]', 'i18n.catalog.not_an_object $'];
         yield 'scalar root' => ['"x"', 'i18n.catalog.not_an_object $'];
         yield 'unknown key' => ['{"catalog":1,"locale":"it","messages":{},"extra":1}', 'i18n.catalog.unknown_key extra'];
@@ -116,10 +116,10 @@ final class CatalogParserTest extends TestCase
         yield 'messages scalar' => ['{"catalog":1,"locale":"it","messages":"x"}', 'i18n.catalog.not_an_object messages'];
         yield 'invalid key' => ['{"catalog":1,"locale":"it","messages":{"Bad.Key":"x"}}', 'i18n.catalog.invalid_message_key Bad.Key'];
         yield 'empty key' => ['{"catalog":1,"locale":"it","messages":{"":"x"}}', 'i18n.catalog.invalid_message_key '];
-        yield 'nested messages' => ['{"catalog":1,"locale":"it","messages":{"a":{"b":"x"}}}', 'i18n.catalog.invalid_type a'];
-        yield 'value type' => ['{"catalog":1,"locale":"it","messages":{"a":5}}', 'i18n.catalog.invalid_type a'];
-        yield 'invalid pattern' => ['{"catalog":1,"locale":"it","messages":{"a":"{unclosed"}}', 'i18n.catalog.invalid_pattern a'];
-        yield 'plural without other' => ['{"catalog":1,"locale":"it","messages":{"a":"{n, plural, one {x}}"}}', 'i18n.catalog.invalid_pattern a'];
+        yield 'nested messages' => ['{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":{"blog.ui.label.b":"x"}}}', 'i18n.catalog.invalid_type blog.ui.label.a'];
+        yield 'value type' => ['{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":5}}', 'i18n.catalog.invalid_type blog.ui.label.a'];
+        yield 'invalid pattern' => ['{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":"{unclosed"}}', 'i18n.catalog.invalid_pattern blog.ui.label.a'];
+        yield 'plural without other' => ['{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":"{n, plural, one {x}}"}}', 'i18n.catalog.invalid_pattern blog.ui.label.a'];
     }
 
     #[Test]
@@ -132,22 +132,22 @@ final class CatalogParserTest extends TestCase
     #[Test]
     public function collectsEveryViolation(): void
     {
-        $violations = $this->violations('{"catalog":3,"locale":"xx_YY","messages":{"Bad":"x","ok":"{u","n":1},"extra":true}');
+        $violations = $this->violations('{"catalog":3,"locale":"xx_YY","messages":{"Bad":"x","blog.ui.label.ok":"{u","blog.ui.info.n":1},"extra":true}');
 
         self::assertSame([
             'i18n.catalog.unknown_key extra',
             'i18n.catalog.unsupported_version catalog',
             'i18n.catalog.invalid_locale locale',
             'i18n.catalog.invalid_message_key Bad',
-            'i18n.catalog.invalid_pattern ok',
-            'i18n.catalog.invalid_type n',
+            'i18n.catalog.invalid_pattern blog.ui.label.ok',
+            'i18n.catalog.invalid_type blog.ui.info.n',
         ], $violations);
     }
 
     #[Test]
     public function rejectsTooLargeInput(): void
     {
-        $json = '{"catalog":1,"locale":"it","messages":{"a":"' . str_repeat('x', CatalogParser::MAX_BYTES) . '"}}';
+        $json = '{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":"' . str_repeat('x', CatalogParser::MAX_BYTES) . '"}}';
 
         self::assertSame(['i18n.catalog.invalid_json $'], $this->violations($json));
     }
@@ -156,7 +156,7 @@ final class CatalogParserTest extends TestCase
     public function messageHasNoPatternText(): void
     {
         try {
-            $this->parser->parse('{"catalog":1,"locale":"it","messages":{"k":"SECRET {oops"}}', self::OWNER, "a\nb.json", 'it');
+            $this->parser->parse('{"catalog":1,"locale":"it","messages":{"blog.ui.label.k":"SECRET {oops"}}', self::OWNER, "a\nb.json", 'it');
             self::fail('Expected InvalidCatalog.');
         } catch (InvalidCatalog $e) {
             self::assertStringNotContainsString('SECRET', $e->getMessage());
@@ -172,7 +172,7 @@ final class CatalogParserTest extends TestCase
     {
         $previous = ini_set('intl.use_exceptions', '1');
         try {
-            self::assertSame(['i18n.catalog.invalid_pattern a'], $this->violations('{"catalog":1,"locale":"it","messages":{"a":"{x"}}'));
+            self::assertSame(['i18n.catalog.invalid_pattern blog.ui.label.a'], $this->violations('{"catalog":1,"locale":"it","messages":{"blog.ui.label.a":"{x"}}'));
         } finally {
             ini_set('intl.use_exceptions', $previous === false ? '0' : $previous);
         }

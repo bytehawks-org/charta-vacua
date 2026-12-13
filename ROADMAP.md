@@ -2,6 +2,10 @@
 
 The milestones toward 1.0 are defined in the [Foundation, section 12](docs/CHARTA-VACUA-FOUNDATION-v0.3.md#12-incremental-roadmap-and-definition-of-done). The roadmap is not a time estimate.
 
+## Milestones
+
+- M0 Foundation: complete (2026-12-13).
+
 ## MVP criteria
 
 To be declared by the maintainer.
@@ -18,6 +22,7 @@ Approved goals that are outside the path to 1.0. Each one needs its own RFC or A
 | Logical portability between engines (six directions) | ADR-004, Database spec §9 | to-do | 2026-12-13 |
 | Full Site Visual Editor | ADR-014, R05 | to-do | 2026-12-13 |
 | NATS JetStream queue adapter | ADR-017 | to-do | 2026-12-13 |
-| Multisite and multitenant | ADR-005, R07 | to-do | 2026-12-13 |
+| Multisite and multitenant (only after a stable 1.0) | ADR-005, R07 | to-do | 2026-12-13 |
+| OIDC and SAML SSO | ADR-007, R12 | to-do | 2026-12-13 |
 | Out-of-process untrusted extensions | ADR-008 | to-do | 2026-12-13 |
 | Remote extension catalog with signed packages | ADR-008 | to-do | 2026-12-13 |

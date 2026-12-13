@@ -90,7 +90,7 @@ final class TranslatorTest extends TestCase
     #[DataProvider('plurals')]
     public function formatsPluralsWithTheRulesOfTheLocale(string $locale, int $count, string $expected): void
     {
-        $text = $this->translator()->translate(self::OWNER, 'posts', ['count' => $count], LocaleTag::fromString($locale));
+        $text = $this->translator()->translate(self::OWNER, 'blog.ui.info.posts', ['count' => $count], LocaleTag::fromString($locale));
 
         self::assertSame($expected, $text);
         self::assertSame([], $this->reporter->reports);
@@ -101,17 +101,17 @@ final class TranslatorTest extends TestCase
     {
         $translator = $this->translator();
 
-        self::assertSame('Hello Ada.', $translator->translate(self::OWNER, 'greeting', ['name' => 'Ada']));
-        self::assertSame('Ciao Ada.', $translator->translate(self::OWNER, 'greeting', ['name' => 'Ada'], LocaleTag::fromString('it')));
+        self::assertSame('Hello Ada.', $translator->translate(self::OWNER, 'blog.ui.label.greeting', ['name' => 'Ada']));
+        self::assertSame('Ciao Ada.', $translator->translate(self::OWNER, 'blog.ui.label.greeting', ['name' => 'Ada'], LocaleTag::fromString('it')));
         $when = new \DateTimeImmutable('2026-12-13T10:00:00+00:00');
-        $text = $translator->translate(self::OWNER, 'published', ['when' => $when]);
+        $text = $translator->translate(self::OWNER, 'blog.ui.label.published', ['when' => $when]);
         self::assertStringContainsString('2026', $text);
     }
 
     #[Test]
     public function usesTheDefaultLocaleWhenNoneIsRequested(): void
     {
-        self::assertSame('Ciao Ada.', $this->translator(default: 'it')->translate(self::OWNER, 'greeting', ['name' => 'Ada']));
+        self::assertSame('Ciao Ada.', $this->translator(default: 'it')->translate(self::OWNER, 'blog.ui.label.greeting', ['name' => 'Ada']));
     }
 
     #[Test]
@@ -121,11 +121,11 @@ final class TranslatorTest extends TestCase
         $itIt = LocaleTag::fromString('it-IT');
 
         // it-IT has its own message.
-        self::assertSame('Ciao Ada, da IT.', $translator->translate(self::OWNER, 'regional', ['name' => 'Ada'], $itIt));
+        self::assertSame('Ciao Ada, da IT.', $translator->translate(self::OWNER, 'blog.ui.label.regional', ['name' => 'Ada'], $itIt));
         // Only `it` has it.
-        self::assertSame('Solo italiano.', $translator->translate(self::OWNER, 'only_it', [], $itIt));
+        self::assertSame('Solo italiano.', $translator->translate(self::OWNER, 'blog.ui.label.only_it', [], $itIt));
         // Only `en` has it.
-        self::assertSame('English only.', $translator->translate(self::OWNER, 'only_en', [], $itIt));
+        self::assertSame('English only.', $translator->translate(self::OWNER, 'blog.ui.label.only_en', [], $itIt));
         self::assertSame([], $this->reporter->reports);
     }
 
@@ -133,7 +133,7 @@ final class TranslatorTest extends TestCase
     public function formatsWithTheLocaleThatProvidedTheMessage(): void
     {
         // `fr` has no catalog: the English message is used and formatted with English rules.
-        self::assertSame('1,234 posts', $this->translator()->translate(self::OWNER, 'posts', ['count' => 1234], LocaleTag::fromString('fr')));
+        self::assertSame('1,234 posts', $this->translator()->translate(self::OWNER, 'blog.ui.info.posts', ['count' => 1234], LocaleTag::fromString('fr')));
     }
 
     #[Test]
@@ -149,7 +149,7 @@ final class TranslatorTest extends TestCase
     #[Test]
     public function anUnknownOwnerReturnsTheKey(): void
     {
-        self::assertSame('greeting', $this->translator()->translate('other/mod', 'greeting'));
+        self::assertSame('blog.ui.label.greeting', $this->translator()->translate('other/mod', 'blog.ui.label.greeting'));
     }
 
     #[Test]
@@ -158,10 +158,10 @@ final class TranslatorTest extends TestCase
         $translator = $this->translator();
 
         // A date argument given as a non-date string fails in ICU.
-        $text = $translator->translate(self::OWNER, 'published', ['when' => 'not a date']);
+        $text = $translator->translate(self::OWNER, 'blog.ui.label.published', ['when' => 'not a date']);
 
-        self::assertSame('published', $text);
-        self::assertSame(['i18n.message.format_failed acme/blog published en'], $this->reporter->reports);
+        self::assertSame('blog.ui.label.published', $text);
+        self::assertSame(['i18n.message.format_failed acme/blog blog.ui.label.published en'], $this->reporter->reports);
     }
 
     #[Test]
@@ -173,13 +173,13 @@ final class TranslatorTest extends TestCase
             throw new \ErrorException($message, 0, $severity, $file, $line);
         });
         try {
-            $text = $translator->translate(self::OWNER, 'posts', ['count' => new \DateTimeImmutable('2026-12-13')]);
+            $text = $translator->translate(self::OWNER, 'blog.ui.info.posts', ['count' => new \DateTimeImmutable('2026-12-13')]);
         } finally {
             restore_error_handler();
         }
 
-        self::assertSame('posts', $text);
-        self::assertSame(['i18n.message.format_failed acme/blog posts en'], $this->reporter->reports);
+        self::assertSame('blog.ui.info.posts', $text);
+        self::assertSame(['i18n.message.format_failed acme/blog blog.ui.info.posts en'], $this->reporter->reports);
     }
 
     #[Test]
@@ -192,7 +192,7 @@ final class TranslatorTest extends TestCase
             return true;
         });
         try {
-            $this->translator()->translate(self::OWNER, 'posts', ['count' => new \DateTimeImmutable('2026-12-13')]);
+            $this->translator()->translate(self::OWNER, 'blog.ui.info.posts', ['count' => new \DateTimeImmutable('2026-12-13')]);
             trigger_error('after', E_USER_WARNING);
         } finally {
             restore_error_handler();
@@ -205,7 +205,7 @@ final class TranslatorTest extends TestCase
     #[Test]
     public function aMissingArgumentNeverThrows(): void
     {
-        $text = $this->translator()->translate(self::OWNER, 'greeting', []);
+        $text = $this->translator()->translate(self::OWNER, 'blog.ui.label.greeting', []);
 
         // ICU leaves an unbound named argument as written.
         self::assertSame('Hello {name}.', $text);
@@ -225,7 +225,7 @@ final class TranslatorTest extends TestCase
         $translator = $this->translator();
 
         self::assertSame('acme.blog.unlisted', $translator->translateError(BlogError::Unlisted));
-        self::assertSame(['i18n.message.missing acme/blog error.acme.blog.unlisted en'], $this->reporter->reports);
+        self::assertSame(['i18n.message.missing acme/blog blog.acme.error.blog_unlisted en'], $this->reporter->reports);
     }
 
     #[Test]
@@ -233,12 +233,12 @@ final class TranslatorTest extends TestCase
     {
         $this->expectException(InvalidCatalog::class);
 
-        $this->translator(__DIR__ . '/../../fixtures/i18n/broken')->translate(self::OWNER, 'greeting');
+        $this->translator(__DIR__ . '/../../fixtures/i18n/broken')->translate(self::OWNER, 'blog.ui.label.greeting');
     }
 
     #[Test]
     public function aMissingLocaleFileIsAnEmptyCatalog(): void
     {
-        self::assertSame('English only.', $this->translator()->translate(self::OWNER, 'only_en', [], LocaleTag::fromString('ja')));
+        self::assertSame('English only.', $this->translator()->translate(self::OWNER, 'blog.ui.label.only_en', [], LocaleTag::fromString('ja')));
     }
 }

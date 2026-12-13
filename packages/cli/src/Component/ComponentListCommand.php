@@ -44,8 +44,8 @@ final class ComponentListCommand implements Command
     public function definition(): CommandDefinition
     {
         return new CommandDefinition(
-            'cli.command.component_list.summary',
-            options: [new OptionDefinition('state', 'cli.option.state', takesValue: true)],
+            'core.cli.label.component_list_summary',
+            options: [new OptionDefinition('state', 'core.cli.label.option_state', takesValue: true)],
         );
     }
 
@@ -78,14 +78,14 @@ final class ComponentListCommand implements Command
             $rows[] = [$id, $state, $record->reasonCode ?? '-'];
         }
         if ($rows === []) {
-            $output->message('charta/core', 'cli.component.list.empty');
+            $output->message('charta/core', 'core.cli.info.component_list_empty');
 
             return ExitCode::Success->value;
         }
         $output->line(implode("\t", [
-            $output->text('charta/core', 'cli.component.list.id'),
-            $output->text('charta/core', 'cli.component.list.state'),
-            $output->text('charta/core', 'cli.component.list.reason'),
+            $output->text('charta/core', 'core.cli.label.component_list_id'),
+            $output->text('charta/core', 'core.cli.label.component_list_state'),
+            $output->text('charta/core', 'core.cli.label.component_list_reason'),
         ]));
         foreach ($rows as $row) {
             $output->line(implode("\t", $row));

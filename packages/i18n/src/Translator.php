@@ -21,7 +21,7 @@ interface Translator
     public function translate(string $owner, string $key, array $args = [], ?LocaleTag $locale = null): string;
 
     /**
-     * Message `error.<code>` in the catalog of the code's owner. When it is
+     * Message of the derived key `<module>.<component>.error.<id>` (ADR-021 revision 2) in the catalog of the code's owner. When it is
      * missing, returns the code value.
      *
      * @param array<string, scalar|\DateTimeInterface> $args

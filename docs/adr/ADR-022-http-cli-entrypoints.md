@@ -29,7 +29,7 @@ The kernel boots modules (ADR-020) but has no entrypoint. K01 requires a reprodu
 
 ### 3. Error responses
 
-- RFC 9457 `application/problem+json`: `type` (`about:blank` in M0), `title` (localized, from `error.<code>`), `status`, `code` (stable, untranslated), `correlationId`. Optional `errors` list for validation problems with codes and field names, never submitted values.
+- RFC 9457 `application/problem+json`: `type` (`about:blank` in M0), `title` (localized, from the key derived from the code, ADR-021 revision 2), `status`, `code` (stable, untranslated), `correlationId`. Optional `errors` list for validation problems with codes and field names, never submitted values.
 - No stack traces, exception messages, file paths, SQL or configuration values in any response. An unhandled `\Throwable` becomes 500 `http.internal_error`.
 - 404 `http.not_found`, 405 `http.method_not_allowed` (with `Allow`), 413 `http.payload_too_large`, 503 `kernel.unavailable`.
 - A core boot failure (`kernel.lifecycle.core_failed`) or invalid configuration answers 503 with a fixed English body and the code only, because the translator may not be available. It reveals no component ID.

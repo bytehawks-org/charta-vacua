@@ -23,7 +23,7 @@ Read [`docs/CHARTA-VACUA-FOUNDATION-v0.3.md`](docs/CHARTA-VACUA-FOUNDATION-v0.3.
 | GR-007 | No FK from core to extensions; cross-owner physical FK requires approved ADR and controlled lifecycle. |
 | GR-008 | Use UUID for globally stable entities and BIGINT identity for appropriate internal entities; do not choose format per convenience. |
 | GR-009 | No public HTTP API change without updated OpenAPI fragments, a regenerated `docs/api/openapi.json` and Swagger compatibility tests. Never edit the generated document by hand (ADR-010). |
-| GR-010 | Default-deny RBAC and server-side authorization; local authentication, OIDC and SAML through maintained components. |
+| GR-010 | Default-deny RBAC and server-side authorization; local authentication before 1.0; OIDC and SAML after 1.0, through maintained components (ADR-007). |
 | GR-011 | No arbitrary PHP execution from CMS content, shortcodes, media uploads or a web editor. Extension package installation from the admin UI is the only controlled exception, with the safeguards of ADR-008. |
 | GR-012 | Support custom functions, plugins, themes and core/custom shortcodes through explicit registries and contracts. A failing or incompatible non-core component is quarantined and never breaks the application (ADR-003). |
 | GR-013 | All user-visible messages use native JSON i18n; strict UTF-8, duplicate keys rejected, validated placeholders. Content is locale-aware from M1 (ADR-015). |
@@ -72,7 +72,7 @@ Plugin/custom code and executable themes in the same PHP process are trusted. Un
 
 ## 8. Frontend and i18n
 
-Next.js/Tailwind for both the public frontend and Studio (admin); classic PHP renderer supported for WordPress-like themes (ADR-014). Do not require Node runtime for backend/classic deployment. No frontend-only authorization. Preserve canonical versioned content/layout and derive rendered output. Preview protected; publish atomic; semantic HTML, accessible controls, minimal DOM/CSS/JS and no mandatory editor runtime in public output. Measure performance with reproducible fixtures, do not invent budget results. Use strict UTF-8 JSON locale catalogs, stable namespaced keys, BCP 47 fallback, ICU pluralization, placeholder validation, contextual escaping. Reject duplicate keys and arbitrary overrides. Error codes remain language-independent. Content translation is part of the content model from M1 and separate from UI localization.
+Next.js/Tailwind for both the public frontend and Studio (admin); classic PHP renderer supported for WordPress-like themes (ADR-014). Do not require Node runtime for backend/classic deployment. No frontend-only authorization. Preserve canonical versioned content/layout and derive rendered output. Preview protected; publish atomic; semantic HTML, accessible controls, minimal DOM/CSS/JS and no mandatory editor runtime in public output. Measure performance with reproducible fixtures, do not invent budget results. Use strict UTF-8 JSON locale catalogs, stable keys `<module>.<component>.<kind>.<id>` (ADR-021 revision 2), BCP 47 fallback, ICU pluralization, placeholder validation, contextual escaping. Reject duplicate keys and arbitrary overrides. Error codes remain language-independent. Content translation is part of the content model from M1 and separate from UI localization.
 
 ## 9. Testing and quality gates
 
@@ -116,6 +116,6 @@ Open issues / required approval:
 
 ## 12. Initial milestone order
 
-The authoritative table is in the Foundation, section 12. Summary: M0 foundation (ADRs needed by M1, threat model, local podman verification matrix, kernel bootstrap with fault isolation, i18n and OpenAPI generation). M1 locale-aware content slice on PostgreSQL, local-only. M2 identity, RBAC, SSO and publishing. M3 media, storage, taxonomy, jobs, outbox and data policy. M4 Next.js Studio with block editor and public frontend. M5 extension lifecycle, UI installation, custom functions, shortcodes, classic renderer and SDK. M6 hardening, backup/restore and observability. Post-1.0: MySQL/MariaDB, cross-engine portability, Full Site Visual Editor, NATS, multisite/multitenant, only after dedicated approval. Do not implement every future package in M0.
+The authoritative table is in the Foundation, section 12. Summary: M0 foundation (ADRs needed by M1, threat model, local podman verification matrix, kernel bootstrap with fault isolation, i18n and OpenAPI generation). M1 locale-aware content slice on PostgreSQL, local-only. M2 identity, RBAC and publishing (local authentication; SSO is post-1.0). M3 media, storage, taxonomy, jobs, outbox and data policy. M4 Next.js Studio with block editor and public frontend. M5 extension lifecycle, UI installation, custom functions, shortcodes, classic renderer and SDK. M6 hardening, backup/restore and observability. Post-1.0: OIDC and SAML SSO, MySQL/MariaDB, cross-engine portability, Full Site Visual Editor, NATS, multisite/multitenant (after a stable 1.0), only after dedicated approval. Do not implement every future package in M0.
 
 **The goal is a maintainable publishing framework, not the largest possible codebase.**

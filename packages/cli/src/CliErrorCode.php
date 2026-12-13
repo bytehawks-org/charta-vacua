@@ -8,7 +8,7 @@ use ChartaVacua\Kernel\Error\ErrorCode;
 
 /**
  * Error codes of the CLI dispatcher. The messages live in the `charta/core`
- * catalogs under `error.<code>`.
+ * catalogs under the key derived from the code (ADR-021 revision 2).
  */
 enum CliErrorCode: string implements ErrorCode
 {

@@ -2,10 +2,10 @@
   "catalog": 1,
   "locale": "it",
   "messages": {
-    "greeting": "Ciao {name}.",
-    "posts": "{count, plural, one {# articolo} other {# articoli}}",
-    "regional": "Ciao {name}.",
-    "only_it": "Solo italiano.",
-    "error.acme.blog.bad": "Cosa brutta, {name}."
+    "blog.ui.label.greeting": "Ciao {name}.",
+    "blog.ui.info.posts": "{count, plural, one {# articolo} other {# articoli}}",
+    "blog.ui.label.regional": "Ciao {name}.",
+    "blog.ui.label.only_it": "Solo italiano.",
+    "blog.acme.error.blog_bad": "Cosa brutta, {name}."
   }
 }
