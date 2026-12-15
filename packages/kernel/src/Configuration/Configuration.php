@@ -13,7 +13,7 @@ namespace ChartaVacua\Kernel\Configuration;
 final class Configuration
 {
     /**
-     * @param array<string, string|int|bool|list<string>> $values effective values by key
+     * @param array<string, string|int|bool|list<string>|array<string, list<string>>> $values effective values by key
      * @param array<string, ConfigSource> $sources winning source by key
      * @param array<string, true> $secretKeys keys whose value must be redacted
      */
@@ -60,9 +60,24 @@ final class Configuration
     public function stringList(string $key): array
     {
         $value = $this->value($key);
-        if (!is_array($value)) {
+        if (!is_array($value) || !array_is_list($value)) {
             throw $this->wrongType($key);
         }
+        /** @var list<string> $value the loader checked the items */
+
+        return $value;
+    }
+
+    /**
+     * @return array<string, list<string>>
+     */
+    public function stringListMap(string $key): array
+    {
+        $value = $this->value($key);
+        if (!is_array($value) || ($value !== [] && array_is_list($value))) {
+            throw $this->wrongType($key);
+        }
+        /** @var array<string, list<string>> $value the loader checked keys and lists */
 
         return $value;
     }
@@ -76,7 +91,7 @@ final class Configuration
     /**
      * Returns all values for diagnostics. Secret values are replaced by "***".
      *
-     * @return array<string, string|int|bool|list<string>>
+     * @return array<string, string|int|bool|list<string>|array<string, list<string>>>
      */
     public function redacted(): array
     {
@@ -89,7 +104,7 @@ final class Configuration
     }
 
     /**
-     * @return string|int|bool|list<string>
+     * @return string|int|bool|list<string>|array<string, list<string>>
      */
     private function value(string $key): string|int|bool|array
     {

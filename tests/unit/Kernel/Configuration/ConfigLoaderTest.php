@@ -60,6 +60,7 @@ final class ConfigLoaderTest extends TestCase
             new ConfigOption('app.debug', ConfigType::Bool, false),
             new ConfigOption('app.default_locale', ConfigType::Enum, 'en', allowedValues: ['en', 'it']),
             new ConfigOption('app.hosts', ConfigType::StringList, []),
+            new ConfigOption('app.chains', ConfigType::StringListMap, []),
         ]);
     }
 
@@ -201,6 +202,55 @@ final class ConfigLoaderTest extends TestCase
         self::assertSame(['kernel.config.type_mismatch|app.hosts|environment'], $this->violations(null, ['CHARTA_APP__HOSTS' => '[1]']));
         self::assertSame(['kernel.config.type_mismatch|app.hosts|environment'], $this->violations(null, ['CHARTA_APP__HOSTS' => 'not json']));
         self::assertSame(['kernel.config.type_mismatch|app.hosts|environment'], $this->violations(null, ['CHARTA_APP__HOSTS' => '{"a":"b"}']));
+    }
+
+    #[Test]
+    public function readsAStringListMapFromTheFileAndTheEnvironment(): void
+    {
+        self::assertSame([], $this->load(null)->stringListMap('app.chains'));
+        self::assertSame(['a' => ['x', 'y']], $this->load('{"app":{"chains":{"a":["x","y"]}}}')->stringListMap('app.chains'));
+        self::assertSame([], $this->load('{"app":{"chains":{}}}')->stringListMap('app.chains'));
+
+        $config = $this->load('{"app":{"chains":{"a":["x"]}}}', ['CHARTA_APP__CHAINS' => '{"b":["z"]}']);
+
+        self::assertSame(['b' => ['z']], $config->stringListMap('app.chains'));
+        self::assertSame(ConfigSource::Environment, $config->source('app.chains'));
+    }
+
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function badMapProvider(): array
+    {
+        return [
+            'list' => ['["a"]'], 'string' => ['"a"'], 'chain is a string' => ['{"a":"x"}'], 'empty chain' => ['{"a":[]}'],
+            'empty key' => ['{"":["x"]}'], 'numeric key' => ['{"1":["x"]}'], 'empty item' => ['{"a":[""]}'], 'item is an int' => ['{"a":[1]}'],
+            'chain is an object' => ['{"a":{"b":"c"}}'], 'nested' => ['{"a":[["x"]]}'],
+            'too many entries' => ['{' . implode(',', array_map(static fn(int $i): string => '"k' . $i . '":["x"]', range(1, 65))) . '}'],
+            'too many items' => ['{"a":[' . implode(',', array_fill(0, 65, '"x"')) . ']}'],
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('badMapProvider')]
+    public function rejectsAMalformedStringListMap(string $json): void
+    {
+        self::assertSame(['kernel.config.type_mismatch|app.chains|environment'], $this->violations(null, ['CHARTA_APP__CHAINS' => $json]));
+        self::assertSame(['kernel.config.type_mismatch|app.chains|file'], $this->violations('{"app":{"chains":' . $json . '}}'));
+    }
+
+    #[Test]
+    public function rejectsANonJsonEnvironmentStringListMap(): void
+    {
+        self::assertSame(['kernel.config.type_mismatch|app.chains|environment'], $this->violations(null, ['CHARTA_APP__CHAINS' => 'a=x,y']));
+    }
+
+    #[Test]
+    public function aMapOptionMustNotBeReadAsAList(): void
+    {
+        $this->expectException(\LogicException::class);
+
+        $this->load('{"app":{"chains":{"a":["x"]}}}')->stringList('app.chains');
     }
 
     #[Test]

@@ -22,6 +22,22 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 
 /**
+ * A readiness probe for tests without a database: ready, or failing with a
+ * message that the response must never show.
+ */
+final class FakeReadiness implements \ChartaVacua\Core\ReadinessProbe
+{
+    public function __construct(public bool $ready = true) {}
+
+    public function assertReady(): void
+    {
+        if (!$this->ready) {
+            throw new \RuntimeException('secret-probe-detail');
+        }
+    }
+}
+
+/**
  * Counts module instances: the recovery path must never create one.
  */
 final class Counter

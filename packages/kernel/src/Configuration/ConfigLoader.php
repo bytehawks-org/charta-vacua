@@ -40,7 +40,7 @@ final class ConfigLoader
     {
         /** @var list<ConfigViolation> $violations */
         $violations = [];
-        /** @var array<string, string|int|bool|list<string>> $values */
+        /** @var array<string, string|int|bool|list<string>|array<string, list<string>>> $values */
         $values = [];
         /** @var array<string, ConfigSource> $sources */
         $sources = [];
@@ -66,7 +66,7 @@ final class ConfigLoader
                     unset($values[$key], $sources[$key]);
                     continue;
                 }
-                /** @var string|int|bool|list<string> $raw */
+                /** @var string|int|bool|list<string>|array<string, list<string>> $raw */
                 $values[$key] = $raw;
                 $sources[$key] = ConfigSource::File;
             }
@@ -165,7 +165,7 @@ final class ConfigLoader
                 continue;
             }
             if ($schema->option($path) !== null) {
-                $flat[$path] = $value; // A leaf, even when the value is an array (StringList).
+                $flat[$path] = $value; // A leaf, even when the value is an array (StringList, StringListMap).
             } elseif (is_array($value) && $value !== [] && !array_is_list($value)) {
                 $this->flatten($schema, $value, $path . '.', $flat, $violations);
             } else {
@@ -177,7 +177,7 @@ final class ConfigLoader
     /**
      * Parses an environment string strictly.
      *
-     * @return array{string|int|bool|list<string>}|null the parsed value in a box (so a falsy value is distinct from failure), or null when invalid
+     * @return array{string|int|bool|list<string>|array<string, list<string>>}|null the parsed value in a box (so a falsy value is distinct from failure), or null when invalid
      */
     private function parseEnvironment(ConfigOption $option, string $raw): ?array
     {
@@ -200,6 +200,7 @@ final class ConfigLoader
                 // Overflow saturates in PHP; the round trip detects it ("-0" is rejected too).
                 return (string) $int === $raw ? [$int] : null;
             case ConfigType::StringList:
+            case ConfigType::StringListMap:
                 try {
                     $decoded = $this->decoder->decode($raw, 'environment variable ' . self::environmentName($option->key));
                 } catch (InvalidJson) {
@@ -209,7 +210,7 @@ final class ConfigLoader
                 if (!$option->acceptsType($decoded)) {
                     return null;
                 }
-                /** @var list<string> $decoded */
+                /** @var list<string>|array<string, list<string>> $decoded */
 
                 return [$decoded];
         }

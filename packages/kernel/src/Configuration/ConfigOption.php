@@ -13,9 +13,15 @@ final readonly class ConfigOption
     /** Pattern of one key segment. */
     public const SEGMENT_PATTERN = '/^[a-z][a-z0-9_]*$/';
 
+    /** Most entries of a StringListMap value. */
+    public const MAP_MAX_ENTRIES = 64;
+
+    /** Most items in one list of a StringListMap value. */
+    public const MAP_MAX_ITEMS = 64;
+
     /**
      * @param string $key dotted path of at least 2 lowercase segments, for example "database.host"
-     * @param string|int|bool|list<string>|null $default default value; null means the option is required
+     * @param string|int|bool|list<string>|array<string, list<string>>|null $default default value; null means the option is required
      * @param bool $secret when true, the value is replaced by "***" in {@see Configuration::redacted()}
      * @param list<string> $allowedValues allowed values; required and non-empty for Enum, empty otherwise
      * @param int|null $min inclusive lower bound, Int only
@@ -73,7 +79,30 @@ final readonly class ConfigOption
             ConfigType::Int => is_int($value),
             ConfigType::Bool => is_bool($value),
             ConfigType::StringList => is_array($value) && array_is_list($value) && array_all($value, static fn(mixed $item): bool => is_string($item)),
+            ConfigType::StringListMap => self::isStringListMap($value),
         };
+    }
+
+    /**
+     * Strict shape of a StringListMap: an object (an empty one is allowed,
+     * a non-empty list is not), non-empty non-numeric keys, non-empty lists of non-empty strings, and the size limits.
+     */
+    private static function isStringListMap(mixed $value): bool
+    {
+        if (!is_array($value) || count($value) > self::MAP_MAX_ENTRIES || ($value !== [] && array_is_list($value))) {
+            return false;
+        }
+        foreach ($value as $key => $items) {
+            // PHP turns a numeric key such as "1" into an int: a numeric key is rejected, so every key is a non-empty string.
+            if (!is_string($key) || $key === '' || !is_array($items) || $items === [] || count($items) > self::MAP_MAX_ITEMS || !array_is_list($items)) {
+                return false;
+            }
+            if (!array_all($items, static fn(mixed $item): bool => is_string($item) && $item !== '')) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**

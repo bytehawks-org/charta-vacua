@@ -35,6 +35,22 @@ final class DocumentGenerator
      */
     public function generate(): string
     {
+        $text = $this->assemble();
+        $this->validator->validate($text);
+
+        return $text;
+    }
+
+    /**
+     * Same text as {@see self::generate()}, without the validation against the
+     * official OpenAPI schema. For runtime use (request schemas): the freshness
+     * test proves that the fragments give the committed document, so the
+     * validation pass adds cost and no safety there.
+     *
+     * @throws OpenApiException
+     */
+    public function assemble(): string
+    {
         $parser = new ManifestParser($this->coreIds);
         $paths = glob(rtrim($this->packagesDir, '/') . '/*/module.json');
         $paths = $paths === false ? [] : $paths;
@@ -60,9 +76,6 @@ final class DocumentGenerator
             throw new OpenApiException(OpenApiErrorCode::CoreModuleMissing, 'The charta/core manifest was not found.');
         }
 
-        $text = $this->assembler->serialize($this->assembler->assemble($this->loader->load($roots), $coreVersion));
-        $this->validator->validate($text);
-
-        return $text;
+        return $this->assembler->serialize($this->assembler->assemble($this->loader->load($roots), $coreVersion));
     }
 }

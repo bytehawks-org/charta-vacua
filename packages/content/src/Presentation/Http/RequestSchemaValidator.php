@@ -9,13 +9,15 @@ use Opis\JsonSchema\Errors\ValidationError;
 use Opis\JsonSchema\Validator;
 
 /**
- * Validates a request body against a schema of the generated OpenAPI document
- * (`docs/api/openapi.json`, ADR-010 and ADR-024 section 6), so the published
- * contract and the runtime check cannot diverge.
+ * Validates a request body against a schema of the OpenAPI document that the
+ * module fragments assemble (ADR-010 and ADR-024 section 6), so the published
+ * contract and the runtime check cannot diverge. The class gets the text of the
+ * document from a provider and never reads a file: the API needs nothing under `docs/`.
  *
- * The document is read once, on the first call. A missing or unreadable file, or
- * an unknown schema name, is a server fault (`\RuntimeException`, so a 500): the
- * check never passes silently. This class checks the shape only. The meaning of
+ * The provider is called once, on the first validation, and its result is kept
+ * for the life of the instance. A failing provider, a document that is not valid
+ * JSON, or an unknown schema name is a server fault (`\Throwable`, so a 500):
+ * the check never passes silently. This class checks the shape only. The meaning of
  * the values (known type, allowed locale, blocks) belongs to the use cases.
  *
  * Violations carry the RFC 6901 pointer of the failing member and a stable
@@ -31,9 +33,9 @@ final class RequestSchemaValidator
     private ?Validator $validator = null;
 
     /**
-     * @param string $documentFile absolute path of the committed OpenAPI document
+     * @param \Closure(): string $document returns the text of the OpenAPI document; called at most once
      */
-    public function __construct(private readonly string $documentFile) {}
+    public function __construct(private readonly \Closure $document) {}
 
     /**
      * @param string $schema component name, for example `ContentCreateRequest`
@@ -41,7 +43,7 @@ final class RequestSchemaValidator
      *
      * @return list<ContentViolation> empty when the body is valid
      *
-     * @throws \RuntimeException when the document cannot be read or has no such schema
+     * @throws \Throwable when the document cannot be built or has no such schema
      */
     public function violations(mixed $body, string $schema): array
     {
@@ -59,10 +61,7 @@ final class RequestSchemaValidator
     private function validator(): Validator
     {
         if ($this->validator === null) {
-            $text = @file_get_contents($this->documentFile);
-            if ($text === false) {
-                throw new \RuntimeException('The OpenAPI document cannot be read.');
-            }
+            $text = ($this->document)();
             $validator = new Validator(null, self::MAX_ERRORS, false);
             $resolver = $validator->resolver();
             if ($resolver === null) {

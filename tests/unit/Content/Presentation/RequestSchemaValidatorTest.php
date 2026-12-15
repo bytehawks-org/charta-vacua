@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\Content\Presentation;
 
 use ChartaVacua\Content\Presentation\Http\RequestSchemaValidator;
+use ChartaVacua\OpenApi\DocumentGenerator;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -15,7 +16,10 @@ final class RequestSchemaValidatorTest extends TestCase
 {
     private static function validator(): RequestSchemaValidator
     {
-        return new RequestSchemaValidator(dirname(__DIR__, 4) . '/docs/api/openapi.json');
+        // The same assembly as the runtime: module fragments, no file under docs/.
+        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', ['charta/core', 'charta/content']);
+
+        return new RequestSchemaValidator($generator->assemble(...));
     }
 
     /**
@@ -80,11 +84,29 @@ final class RequestSchemaValidatorTest extends TestCase
     }
 
     #[Test]
-    public function aMissingDocumentFileIsAServerFault(): void
+    public function aFailingDocumentProviderIsAServerFault(): void
     {
         $this->expectException(\RuntimeException::class);
 
-        (new RequestSchemaValidator('/nonexistent/openapi.json'))->violations(new \stdClass(), 'RevisionCreateRequest');
+        (new RequestSchemaValidator(static fn(): string => throw new \RuntimeException('no document')))->violations(new \stdClass(), 'RevisionCreateRequest');
+    }
+
+    #[Test]
+    public function theDocumentIsBuiltOnceAndOnlyOnFirstUse(): void
+    {
+        $calls = new \ArrayObject();
+        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', ['charta/core', 'charta/content']);
+        $validator = new RequestSchemaValidator(static function () use ($calls, $generator): string {
+            $calls->append(1);
+
+            return $generator->assemble();
+        });
+        self::assertCount(0, $calls);
+
+        $validator->violations(new \stdClass(), 'RevisionCreateRequest');
+        $validator->violations(new \stdClass(), 'RevisionCreateRequest');
+
+        self::assertCount(1, $calls);
     }
 
     #[Test]

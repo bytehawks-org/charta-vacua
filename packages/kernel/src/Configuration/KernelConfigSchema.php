@@ -95,7 +95,7 @@ final class KernelConfigSchema
             new ConfigOption(self::API_UNAUTHENTICATED_LOCAL, ConfigType::Bool, false),
             new ConfigOption(self::CONTENT_LOCALES, ConfigType::StringList, ['en']),
             new ConfigOption(self::CONTENT_DEFAULT_LOCALE, ConfigType::String, 'en'),
-            new ConfigOption(self::CONTENT_FALLBACK, ConfigType::StringList, []),
+            new ConfigOption(self::CONTENT_FALLBACK, ConfigType::StringListMap, []),
             new ConfigOption(self::DB_HOST, ConfigType::String, ''),
             new ConfigOption(self::DB_PORT, ConfigType::Int, 5432, min: 1, max: 65535),
             new ConfigOption(self::DB_NAME, ConfigType::String, ''),

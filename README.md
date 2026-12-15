@@ -104,7 +104,7 @@ Application configuration is resolved from three sources. Lowest precedence firs
 
 A key maps to an environment variable by prefixing `CHARTA_`, upper-casing the key, and replacing each `.` with `__`. For example, `database.host` maps to `CHARTA_DATABASE__HOST`.
 
-- Environment values are parsed strictly. `Bool` accepts `true`, `false`, `1` and `0`. `Int` accepts only canonical decimal integers. `StringList` expects a JSON array of strings. A string value can be empty.
+- Environment values are parsed strictly. `Bool` accepts `true`, `false`, `1` and `0`. `Int` accepts only canonical decimal integers. `StringList` expects a JSON array of strings. `StringListMap` expects a JSON object whose keys are non-empty, non-numeric strings and whose values are non-empty arrays of non-empty strings, for example `CHARTA_CONTENT__FALLBACK='{"it-CH":["it","en"]}'`. A string value can be empty.
 - An unknown key in the JSON file is an error. An unknown `CHARTA_*` variable is ignored, because the environment is shared with other tools.
 - All violations are collected and reported together, with stable codes under `kernel.config.*` (for example `kernel.config.type_mismatch`). Errors include the key and source, never the value.
 
@@ -137,7 +137,7 @@ Precedence follows the general rules above: environment over `config/charta.json
 | `database.statement_timeout_ms` | int, 0 to 3600000 | `30000` | `CHARTA_DATABASE__STATEMENT_TIMEOUT_MS` | Runtime sessions. `migrate` runs with no timeout (`0`). |
 | `content.locales` | string list (BCP 47) | `["en"]` | `CHARTA_CONTENT__LOCALES` | Locales that content may use. Must not be empty or contain duplicates. |
 | `content.default_locale` | string (BCP 47) | `en` | `CHARTA_CONTENT__DEFAULT_LOCALE` | Must be one of `content.locales`. |
-| `content.fallback` | string list | `[]` | `CHARTA_CONTENT__FALLBACK` | Rules `"<locale>=<fallback>[,<fallback>...]"`, for example `["it-CH=it,en"]`. A rule source may appear once. The chain is not transitive. |
+| `content.fallback` | string-list map | `{}` | `CHARTA_CONTENT__FALLBACK` (JSON object) | Object from a source locale to its ordered fallback chain, for example `{"it-CH": ["it", "en"]}`. Keys and chain items must be configured content locales. A source may appear once, and a chain must not repeat or contain its own source. The chain is not transitive. |
 | `http.api.unauthenticated_local` | bool | `false` | `CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL` | Local API switch, see [Local API](#local-api). Keep it `false` outside local development. |
 
 `config/charta.example.json` lists the M1 keys with the example values (`database.host` `localhost`, `database.name` `charta`). It has no password. A database connection needs `database.host`, `database.name`, `database.user` and a password when the server requires one.
@@ -286,7 +286,7 @@ The content module exposes a local JSON API under `/api/v1` ([ADR-024](docs/adr/
 - **Concurrency.** The `ETag` is the lock version in quotes (a new item has `"0"`). `POST .../revisions` and `DELETE` require `If-Match` with that value (`428` when missing, `412` `content.item.stale` when stale). Responses are `no-store`.
 - **Pagination.** `limit` is 1 to 100 (default 20). `cursor` is opaque. Items are ordered by ID; revisions by number. A `null` next cursor marks the last page. The content type list is not paginated.
 - **Errors.** Problem responses (`application/problem+json`) list field errors as JSON pointers with codes, never values. Examples: `422` `content.validation.failed`, `404` `content.item.not_found`, `409` `content.slug.conflict`, `415` `http.unsupported_media_type`, `413` for a body over the limit.
-- **Runtime dependency.** The API validates request bodies against `docs/api/openapi.json`, which it reads from the project root at runtime. A deployment without `docs/` answers body-validated requests with `500`.
+- **Runtime dependency.** None on `docs/`. The API builds its request-body schemas from the module fragments in `packages/*/openapi/*.json`, which ship with the code. The assembled document is built once per application instance (per process under php-fpm, per request for a fresh instance). A deployment does not need the `docs/` directory.
 
 ## OpenAPI
 

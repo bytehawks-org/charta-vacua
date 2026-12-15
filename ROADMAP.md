@@ -5,6 +5,7 @@ The milestones toward 1.0 are defined in the [Foundation, section 12](docs/CHART
 ## Milestones
 
 - M0 Foundation: complete (2026-12-13).
+- M1 Content slice: complete (2026-12-15, declared by the maintainer). Follow-up debt fixed in the first M2 epic.
 
 ## MVP criteria
 

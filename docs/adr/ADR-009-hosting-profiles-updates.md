@@ -100,5 +100,5 @@ Writable-path test (M0 runtime writes only below `var/`), maintenance mode respo
 
 ## Implementation notes (M1)
 
-- **Packaging.** The local API ([ADR-024](ADR-024-content-module-m1.md) section 6) reads `docs/api/openapi.json` from the project root at runtime to validate request bodies. A release archive must therefore include `docs/api/openapi.json`, or embed the document. Without it, body-validated requests fail with `500`. The packaging script (M6) has to add this file. It does not exist yet.
+- **Packaging.** The local API ([ADR-024](ADR-024-content-module-m1.md) section 6) builds its request-body schemas at runtime from the module fragments in `packages/*/openapi/*.json`, which ship with the code. It does not read `docs/api/openapi.json`, so a release archive does not need `docs/`. This supersedes the earlier M1 note that required the committed document at runtime.
 - **Migrations and deployment.** The operator runs `migrate` for a release that ships a migration. `/readyz` reports not ready while a core migration is pending ([ADR-023](ADR-023-database-package-migrator.md) section 6).

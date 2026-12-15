@@ -59,7 +59,7 @@ use Psr\Http\Message\StreamFactoryInterface;
  * kernel hands to {@see self::boot()}, so registering them opens no connection.
  *
  * The settings (`core.content_settings`), the connection, the PSR-17 factories and the
- * path of the OpenAPI document (`core.openapi_document_file`) are defined by the composition root.
+ * OpenAPI document provider (`core.openapi_document`, a `Closure` that returns the text assembled from the module fragments) are defined by the composition root.
  * The exposure guard of the API is a middleware of the composition root, not of this module.
  * Migrations are not registered here: the migrator reads
  * `migrations/pgsql/` of the module root (ADR-023).
@@ -121,12 +121,12 @@ final class ContentModule implements ModuleInterface
 
         $registration->singleton('content.http.api', static function (Container $c): ContentApi {
             $useCases = $c->get('content.use_cases');
-            $file = $c->get('core.openapi_document_file');
+            $document = $c->get('core.openapi_document');
             $responses = $c->get('core.response_factory');
             $streams = $c->get('core.stream_factory');
-            \assert($useCases instanceof ContentUseCases && $file instanceof \SplFileInfo && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface);
+            \assert($useCases instanceof ContentUseCases && $document instanceof \Closure && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface);
 
-            return new ContentApi($useCases, new RequestSchemaValidator($file->getPathname()), $responses, $streams);
+            return new ContentApi($useCases, new RequestSchemaValidator($document), $responses, $streams);
         });
         // operationId => [method, path, operation of ContentApi]; the fragment `openapi/content.json` documents the same set.
         foreach ([

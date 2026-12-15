@@ -16,8 +16,11 @@ use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
  * Validated content settings (ADR-024 section 4): the keys `content.locales`,
  * `content.default_locale` and `content.fallback`.
  *
- * A fallback rule is the string `<locale>=<fallback>[,<fallback>...]`, for
- * example `it-CH=it,en`. A locale appears as the source of one rule at most.
+ * `content.fallback` is an object from a source locale to its ordered chain
+ * of fallback locales, for example `{"it-CH": ["it", "en"]}`. In the
+ * environment it is a JSON object. Keys and chain items are configured
+ * content locales, a chain has no repeat and never holds its own source.
+ * Two keys that differ only in case count as one source (a repeat).
  */
 final readonly class ContentSettings
 {
@@ -50,13 +53,13 @@ final readonly class ContentSettings
         }
 
         $fallback = [];
-        foreach ($config->stringList(KernelConfigSchema::CONTENT_FALLBACK) as $rule) {
-            $parsed = self::parseRule($rule, $locales);
-            if ($parsed === null || isset($fallback[$parsed[0]])) {
+        foreach ($config->stringListMap(KernelConfigSchema::CONTENT_FALLBACK) as $source => $targets) {
+            $chain = self::parseChain($source, $targets, $locales);
+            if ($chain === null || isset($fallback[$chain[0]])) {
                 $violations[KernelConfigSchema::CONTENT_FALLBACK] = self::invalid($config, KernelConfigSchema::CONTENT_FALLBACK);
                 continue;
             }
-            $fallback[$parsed[0]] = $parsed[1];
+            $fallback[$chain[0]] = $chain[1];
         }
 
         if ($violations !== [] || $default === null) {
@@ -67,22 +70,19 @@ final readonly class ContentSettings
     }
 
     /**
+     * @param list<string> $targets
      * @param array<string, ContentLocale> $locales the configured locales by tag
      *
-     * @return array{string, list<ContentLocale>}|null source tag and chain, or null when the rule is not valid
+     * @return array{string, list<ContentLocale>}|null source tag and chain, or null when the entry is not valid
      */
-    private static function parseRule(string $rule, array $locales): ?array
+    private static function parseChain(string $rawSource, array $targets, array $locales): ?array
     {
-        $parts = explode('=', $rule);
-        if (count($parts) !== 2) {
-            return null;
-        }
-        $source = ContentLocale::tryFrom($parts[0]);
-        if ($source === null || !isset($locales[$source->value]) || $parts[1] === '') {
+        $source = ContentLocale::tryFrom($rawSource);
+        if ($source === null || !isset($locales[$source->value])) {
             return null;
         }
         $chain = [];
-        foreach (explode(',', $parts[1]) as $raw) {
+        foreach ($targets as $raw) {
             $target = ContentLocale::tryFrom($raw);
             if ($target === null || !isset($locales[$target->value]) || $target->equals($source) || isset($chain[$target->value])) {
                 return null;

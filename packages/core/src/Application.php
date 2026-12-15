@@ -93,11 +93,14 @@ final class Application
      * @param string $projectRoot absolute path of the project (config, extensions, var)
      * @param array<string, string> $env environment variables (never read from the process here)
      * @param \Closure|null $log `Closure(string): void` log sink; default `error_log()`
+     * @param ReadinessProbe|null $readiness the infrastructure check of `/readyz`; default {@see DatabaseReadiness}.
+     *                                       A seam for tests of the HTTP behaviour without a database.
      */
     public function __construct(
         private readonly string $projectRoot,
         private readonly array $env,
         ?\Closure $log = null,
+        private readonly ?ReadinessProbe $readiness = null,
     ) {
         $this->log = $log ?? static function (string $line): void {
             error_log($line);
@@ -245,7 +248,12 @@ final class Application
 
     private function openApiCommand(): GenerateCommand
     {
-        return new GenerateCommand(new DocumentGenerator($this->corePackages(), self::CORE_IDS), $this->projectRoot);
+        return new GenerateCommand($this->openApiGenerator(), $this->projectRoot);
+    }
+
+    private function openApiGenerator(): DocumentGenerator
+    {
+        return new DocumentGenerator($this->corePackages(), self::CORE_IDS);
     }
 
     /**
@@ -388,15 +396,17 @@ final class Application
         $services->singleton($owner, 'core.state_store', static fn(): JsonFileComponentStateStore => $store);
         $services->singleton($owner, 'core.response_factory', fn(): Psr17Factory => $this->factory);
         $services->singleton($owner, 'core.stream_factory', fn(): Psr17Factory => $this->factory);
-        $readiness = new DatabaseReadiness($this->migrationService($settings));
-        $services->singleton($owner, 'core.database_readiness', static fn(): DatabaseReadiness => $readiness);
+        $readiness = $this->readiness ?? new DatabaseReadiness($this->migrationService($settings));
+        $services->singleton($owner, 'core.readiness_probe', static fn(): ReadinessProbe => $readiness);
         // The runtime connection of the core modules: lazy, so it opens only at the first statement.
         $services->singleton($owner, 'core.database_connection', static fn(): PdoConnection => new PdoConnection($settings->database));
         $content = $settings->content;
         $services->singleton($owner, 'core.content_settings', static fn(): ContentSettings => $content);
-        // The committed OpenAPI document is the source of the request body schemas (ADR-024 section 6).
-        $documentFile = $this->projectRoot . '/docs/api/openapi.json';
-        $services->singleton($owner, 'core.openapi_document_file', static fn(): \SplFileInfo => new \SplFileInfo($documentFile));
+        // The request body schemas come from the module fragments, which ship with the code (ADR-024 section 6). Nothing under docs/ is read.
+        // The service is a provider: the validator calls it on the first validation and keeps the compiled schemas for the life of the process.
+        $generator = $this->openApiGenerator();
+        $provider = static fn(): string => $generator->assemble();
+        $services->singleton($owner, 'core.openapi_document', static fn(): \Closure => $provider);
         $services->requestScoped($owner, 'core.http.request_context', static fn(): RequestContextHolder => new RequestContextHolder());
 
         $paths = $this->extensionManifests();

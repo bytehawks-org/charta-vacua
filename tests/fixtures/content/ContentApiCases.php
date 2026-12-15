@@ -50,9 +50,7 @@ abstract class ContentApiCases extends TestCase
         self::db()->clear();
         $this->project = new ProjectRoot();
         $this->project->config('{"i18n": {"supported_locales": ["en", "it"]}, "content": {"locales": ["en", "it"], "default_locale": "en"}}');
-        // The API reads its request schemas from the committed document of the project root.
-        mkdir($this->project->dir . '/docs/api', 0700, true);
-        copy(self::DOCUMENT_FILE, $this->project->dir . '/docs/api/openapi.json');
+        // The API builds its request schemas from the module fragments: the project root has no docs/ directory.
         $this->contract = new ContractValidator(self::DOCUMENT_FILE);
         $this->app = $this->application(true);
     }
@@ -338,6 +336,20 @@ abstract class ContentApiCases extends TestCase
         self::assertSame(204, $deleted->getStatusCode());
         $this->contract->assertDocumentedWithoutBody('DELETE', '/api/v1/contents/{id}', $deleted);
         $this->assertProblem($this->send('GET', "/api/v1/contents/$id"), 'GET', '/api/v1/contents/{id}', 404, 'content.item.not_found');
+    }
+
+    #[Test]
+    public function theApiRunsWithoutADocsDirectoryInTheProjectRoot(): void
+    {
+        self::assertDirectoryDoesNotExist($this->project->dir . '/docs');
+
+        $created = $this->create();
+
+        self::assertArrayHasKey('item', $created);
+        self::assertDirectoryDoesNotExist($this->project->dir . '/docs');
+        // A request schema violation still comes from the runtime schemas (422), not from a missing file (500).
+        $invalid = $this->sendJson('POST', '/api/v1/contents', ['unknown' => 1]);
+        self::assertSame(422, $invalid->getStatusCode(), (string) $invalid->getBody());
     }
 
     #[Test]

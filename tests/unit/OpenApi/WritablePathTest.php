@@ -6,14 +6,13 @@ namespace ChartaVacua\Tests\Unit\OpenApi;
 
 use ChartaVacua\Core\Application;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
-use ChartaVacua\Tests\Fixtures\Database\MigratedDatabase;
+use ChartaVacua\Tests\Fixtures\Core\FakeReadiness;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/../../fixtures/core/Support.php';
-require_once __DIR__ . '/../../fixtures/database/MigratedDatabase.php';
 
 /**
  * ADR-009 (File system layout) and TM-28: the M0 runtime writes only below `var/`.
@@ -27,7 +26,6 @@ require_once __DIR__ . '/../../fixtures/database/MigratedDatabase.php';
 final class WritablePathTest extends TestCase
 {
     private ProjectRoot $root;
-    private ?MigratedDatabase $database = null;
 
     protected function setUp(): void
     {
@@ -38,8 +36,6 @@ final class WritablePathTest extends TestCase
 
     protected function tearDown(): void
     {
-        $this->database?->drop();
-        $this->database = null;
         $this->root->remove();
     }
 
@@ -86,10 +82,8 @@ final class WritablePathTest extends TestCase
     #[Test]
     public function bootRequestsAndRecoveryCommandsWriteOnlyBelowVar(): void
     {
-        // `/readyz` needs a migrated database (ADR-023 section 6). It is created before the first snapshot.
-        $this->database = MigratedDatabase::create();
         $before = $this->snapshot();
-        $app = new Application($this->root->dir, $this->database->env(), static function (string $line): void {});
+        $app = new Application($this->root->dir, [], static function (string $line): void {}, new FakeReadiness());
 
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/healthz'))->getStatusCode());
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/readyz'))->getStatusCode());

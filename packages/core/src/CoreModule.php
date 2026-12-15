@@ -35,8 +35,8 @@ final class CoreModule implements ModuleInterface
             $store = $c->get('core.state_store');
             $responses = $c->get('core.response_factory');
             $streams = $c->get('core.stream_factory');
-            $database = $c->get('core.database_readiness');
-            \assert($store instanceof ComponentStateStore && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface && $database instanceof DatabaseReadiness);
+            $database = $c->get('core.readiness_probe');
+            \assert($store instanceof ComponentStateStore && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface && $database instanceof ReadinessProbe);
 
             return new ReadyzHandler($store, $responses, $streams, $database);
         });

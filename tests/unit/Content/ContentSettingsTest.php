@@ -42,7 +42,7 @@ final class ContentSettingsTest extends TestCase
         $policy = self::settings([
             'CHARTA_CONTENT__LOCALES' => '["en","it","it-CH"]',
             'CHARTA_CONTENT__DEFAULT_LOCALE' => 'it',
-            'CHARTA_CONTENT__FALLBACK' => '["it-CH=it,en","it=en"]',
+            'CHARTA_CONTENT__FALLBACK' => '{"it-CH":["it","en"],"it":["en"]}',
         ])->policy;
 
         self::assertSame(['en', 'it', 'it-CH'], array_map('strval', $policy->locales));
@@ -54,7 +54,7 @@ final class ContentSettingsTest extends TestCase
     #[Test]
     public function normalizesTheCaseOfTags(): void
     {
-        $policy = self::settings(['CHARTA_CONTENT__LOCALES' => '["en","IT-ch"]', 'CHARTA_CONTENT__FALLBACK' => '["it-ch=EN"]'])->policy;
+        $policy = self::settings(['CHARTA_CONTENT__LOCALES' => '["en","IT-ch"]', 'CHARTA_CONTENT__FALLBACK' => '{"it-ch":["EN"]}'])->policy;
 
         self::assertSame(['en', 'it-CH'], array_map('strval', $policy->locales));
         self::assertSame(['en'], array_map('strval', $policy->fallback['it-CH']));
@@ -70,14 +70,41 @@ final class ContentSettingsTest extends TestCase
         yield 'empty locale list' => [['CHARTA_CONTENT__LOCALES' => '[]', 'CHARTA_CONTENT__DEFAULT_LOCALE' => 'en'], 'content.locales'];
         yield 'default not in the list' => [['CHARTA_CONTENT__DEFAULT_LOCALE' => 'it'], 'content.default_locale'];
         yield 'default is not a tag' => [['CHARTA_CONTENT__DEFAULT_LOCALE' => 'x'], 'content.default_locale'];
-        yield 'rule without equals' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it"]'], 'content.fallback'];
-        yield 'rule with two equals' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it=en=en"]'], 'content.fallback'];
-        yield 'rule with an empty chain' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it="]'], 'content.fallback'];
-        yield 'source not configured' => [['CHARTA_CONTENT__LOCALES' => '["en"]', 'CHARTA_CONTENT__FALLBACK' => '["it=en"]'], 'content.fallback'];
-        yield 'target not configured' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it=de"]'], 'content.fallback'];
-        yield 'fallback to itself' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it=it"]'], 'content.fallback'];
-        yield 'duplicate target' => [['CHARTA_CONTENT__LOCALES' => '["en","it","de"]', 'CHARTA_CONTENT__FALLBACK' => '["it=en,en"]'], 'content.fallback'];
-        yield 'two rules for one source' => [['CHARTA_CONTENT__LOCALES' => '["en","it","de"]', 'CHARTA_CONTENT__FALLBACK' => '["it=en","it=de"]'], 'content.fallback'];
+        yield 'source not configured' => [['CHARTA_CONTENT__LOCALES' => '["en"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":["en"]}'], 'content.fallback'];
+        yield 'source is not a tag' => [['CHARTA_CONTENT__LOCALES' => '["en"]', 'CHARTA_CONTENT__FALLBACK' => '{"not a tag":["en"]}'], 'content.fallback'];
+        yield 'target not configured' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":["de"]}'], 'content.fallback'];
+        yield 'fallback to itself' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":["it"]}'], 'content.fallback'];
+        yield 'duplicate target' => [['CHARTA_CONTENT__LOCALES' => '["en","it","de"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":["en","en"]}'], 'content.fallback'];
+        yield 'two keys for one source' => [['CHARTA_CONTENT__LOCALES' => '["en","it","de"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":["en"],"IT":["de"]}'], 'content.fallback'];
+    }
+
+    /**
+     * The shape of `content.fallback` is checked by the kernel map type, before the locale rules.
+     *
+     * @return iterable<string, array{array<string, string>}>
+     */
+    public static function badShape(): iterable
+    {
+        yield 'fallback is a list' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it"]']];
+        yield 'old string rule form' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '["it=en"]']];
+        yield 'chain is a string' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":"en"}']];
+        yield 'empty chain' => [['CHARTA_CONTENT__LOCALES' => '["en","it"]', 'CHARTA_CONTENT__FALLBACK' => '{"it":[]}']];
+    }
+
+    /**
+     * @param array<string, string> $env
+     */
+    #[Test]
+    #[DataProvider('badShape')]
+    public function rejectsAFallbackOfTheWrongShape(array $env): void
+    {
+        try {
+            self::settings($env);
+            self::fail('Expected InvalidConfiguration.');
+        } catch (InvalidConfiguration $e) {
+            self::assertSame(['content.fallback'], array_map(static fn($v): string => $v->key, $e->violations));
+            self::assertSame(ConfigErrorCode::TypeMismatch, $e->violations[0]->code);
+        }
     }
 
     /**

@@ -11,7 +11,7 @@ namespace ChartaVacua\Core;
  * migration is not applied. When the database is not required (see
  * {@see MigrationService::isRequired()}) the check passes without a connection.
  */
-final class DatabaseReadiness
+final class DatabaseReadiness implements ReadinessProbe
 {
     public function __construct(private readonly MigrationService $migrations) {}
 

@@ -16,7 +16,7 @@
     "content": {
         "locales": ["en"],
         "default_locale": "en",
-        "fallback": []
+        "fallback": {}
     },
     "database": {
         "host": "localhost",

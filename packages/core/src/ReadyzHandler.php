@@ -16,7 +16,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 /**
  * `GET /readyz`: ready when the kernel booted (the request got here), the
  * component state store is readable and the database is ready (reachable, no
- * core migration pending; see {@see DatabaseReadiness}). Otherwise it throws a 503 problem
+ * core migration pending; see {@see ReadinessProbe}, by default {@see DatabaseReadiness}). Otherwise it throws a 503 problem
  * (`kernel.unavailable`) without details; the cause stays out of the response.
  */
 final class ReadyzHandler implements RequestHandlerInterface
@@ -25,7 +25,7 @@ final class ReadyzHandler implements RequestHandlerInterface
         private readonly ComponentStateStore $store,
         private readonly ResponseFactoryInterface $responses,
         private readonly StreamFactoryInterface $streams,
-        private readonly DatabaseReadiness $database,
+        private readonly ReadinessProbe $readiness,
     ) {}
 
     public function handle(ServerRequestInterface $request): ResponseInterface
@@ -37,7 +37,7 @@ final class ReadyzHandler implements RequestHandlerInterface
         }
 
         try {
-            $this->database->assertReady();
+            $this->readiness->assertReady();
         } catch (\Throwable $e) {
             throw new HttpProblem(503, HttpErrorCode::Unavailable, 'Database is not ready.', previous: $e);
         }
