@@ -14,6 +14,7 @@ use ChartaVacua\Cli\LocaleResolver;
 use ChartaVacua\Cli\Output;
 use ChartaVacua\Content\ContentModule;
 use ChartaVacua\Content\ContentSettings;
+use ChartaVacua\Database\Audit\AuditSourceRegistry;
 use ChartaVacua\Database\Migration\MigrationModule;
 use ChartaVacua\Database\PdoConnection;
 use ChartaVacua\Http\BodyLimitMiddleware;
@@ -28,8 +29,10 @@ use ChartaVacua\Http\Pipeline;
 use ChartaVacua\Http\RequestContextHolder;
 use ChartaVacua\Http\RoutingMiddleware;
 use ChartaVacua\Http\RouteCollector;
+use ChartaVacua\Identity\Application\MfaEnrolmentPolicy;
 use ChartaVacua\Identity\Auth\Authenticator;
 use ChartaVacua\Identity\Auth\AuthenticationMiddleware;
+use ChartaVacua\Identity\Authz\PermissionRegistry;
 use ChartaVacua\Identity\IdentityModule;
 use ChartaVacua\Identity\IdentitySettings;
 use ChartaVacua\I18n\CatalogRepository;
@@ -150,7 +153,8 @@ final class Application
 
         $authenticator = $container->get('identity.authenticator');
         $origins = $container->get('identity.origin_policy');
-        \assert($authenticator instanceof Authenticator && $origins instanceof OriginPolicy);
+        $enrolment = $container->get('identity.mfa_enrolment_policy');
+        \assert($authenticator instanceof Authenticator && $origins instanceof OriginPolicy && $enrolment instanceof MfaEnrolmentPolicy);
 
         return new Pipeline([
             new CorrelationIdMiddleware(),
@@ -159,7 +163,7 @@ final class Application
             new LocaleMiddleware($settings->supportedLocales, $settings->defaultLocale, $holder),
             new ErrorMiddleware($runtime->translator, $settings->defaultLocale, $this->factory, $this->factory, $this->logUnhandled(...)),
             // Authentication, CSRF and the Origin check run before routing (ADR-025); they replace the M1 exposure guard.
-            new AuthenticationMiddleware($authenticator, $origins, $holder),
+            new AuthenticationMiddleware($authenticator, $origins, $holder, $enrolment),
             new BodyLimitMiddleware($settings->maxBodyBytes, $this->factory),
             new RoutingMiddleware($runtime->router),
         ], new DispatchHandler($container));
@@ -205,7 +209,7 @@ final class Application
         }
         $locale = LocaleResolver::resolve($this->env, $settings->defaultLocale);
 
-        $needsDatabase = $name === 'migrate' || $name === 'migrate:status' || (str_starts_with($name, 'content:') && $name !== 'content:type:list') || str_starts_with($name, 'user:') || str_starts_with($name, 'identity:');
+        $needsDatabase = $name === 'migrate' || $name === 'migrate:status' || (str_starts_with($name, 'content:') && $name !== 'content:type:list') || str_starts_with($name, 'user:') || str_starts_with($name, 'role:') || str_starts_with($name, 'audit:') || str_starts_with($name, 'identity:');
         if ($needsDatabase && !in_array('--help', $argv, true)) {
             // These commands need a database. A missing host or name is a configuration error (exit 78), not a failure.
             try {
@@ -405,6 +409,8 @@ final class Application
         RegistryCatalogSource::define($registries);
         RouteCollector::define($registries);
         $registries->define(self::CLI_REGISTRY);
+        PermissionRegistry::define($registries);
+        AuditSourceRegistry::define($registries);
 
         $store = new JsonFileComponentStateStore($settings->stateDir);
         $services = new ContainerBuilder();
@@ -428,6 +434,21 @@ final class Application
         $provider = static fn(): string => $generator->assemble();
         $services->singleton($owner, 'core.openapi_document', static fn(): \Closure => $provider);
         $services->requestScoped($owner, 'core.http.request_context', static fn(): RequestContextHolder => new RequestContextHolder());
+
+        // The active permissions (ADR-026 section 1). The registry is frozen after the kernel boot, so the service reads it on first use:
+        // only permissions of active modules exist, and a rejected declaration is logged (code and key only), like a rejected route.
+        $services->singleton($owner, 'core.permission_registry', function () use ($registries): PermissionRegistry {
+            return PermissionRegistry::build($registries, function (string $key, string $reason): void {
+                ($this->log)('charta.auth permission rejected key=' . preg_replace('/[^A-Za-z0-9._:\/-]/', '?', $key) . ' reason=' . $reason);
+            });
+        });
+
+        // The audit sources of the active modules (ADR-026 section 4); read on first use, like the permission registry.
+        $services->singleton($owner, 'core.audit_sources', function () use ($registries): AuditSourceRegistry {
+            return AuditSourceRegistry::build($registries, function (string $key, string $reason): void {
+                ($this->log)('charta.audit source rejected key=' . preg_replace('/[^A-Za-z0-9._:\/-]/', '?', $key) . ' reason=' . $reason);
+            });
+        });
 
         $paths = $this->extensionManifests();
         $kernel = new Kernel(

@@ -189,17 +189,23 @@ abstract class ContentMigrationCases extends TestCase
 
         $rows = self::rows($pdo, 'SELECT owner, version FROM cv_core_migration ORDER BY owner, version');
         // `charta/identity` migrates before `charta/content` (content requires it); the rows are ordered by owner.
-        self::assertCount(5, $rows);
+        self::assertCount(8, $rows);
         self::assertSame('charta/content', $rows[0]['owner']);
         self::assertSame(1, (int) (is_scalar($rows[0]['version']) ? $rows[0]['version'] : -1));
-        self::assertSame('charta/identity', $rows[1]['owner']);
-        self::assertSame(1, (int) (is_scalar($rows[1]['version']) ? $rows[1]['version'] : -1));
+        self::assertSame('charta/content', $rows[1]['owner']);
+        self::assertSame(2, (int) (is_scalar($rows[1]['version']) ? $rows[1]['version'] : -1));
         self::assertSame('charta/identity', $rows[2]['owner']);
-        self::assertSame(2, (int) (is_scalar($rows[2]['version']) ? $rows[2]['version'] : -1));
+        self::assertSame(1, (int) (is_scalar($rows[2]['version']) ? $rows[2]['version'] : -1));
         self::assertSame('charta/identity', $rows[3]['owner']);
-        self::assertSame(3, (int) (is_scalar($rows[3]['version']) ? $rows[3]['version'] : -1));
+        self::assertSame(2, (int) (is_scalar($rows[3]['version']) ? $rows[3]['version'] : -1));
         self::assertSame('charta/identity', $rows[4]['owner']);
-        self::assertSame(4, (int) (is_scalar($rows[4]['version']) ? $rows[4]['version'] : -1));
+        self::assertSame(3, (int) (is_scalar($rows[4]['version']) ? $rows[4]['version'] : -1));
+        self::assertSame('charta/identity', $rows[5]['owner']);
+        self::assertSame(4, (int) (is_scalar($rows[5]['version']) ? $rows[5]['version'] : -1));
+        self::assertSame('charta/identity', $rows[6]['owner']);
+        self::assertSame(5, (int) (is_scalar($rows[6]['version']) ? $rows[6]['version'] : -1));
+        self::assertSame('charta/identity', $rows[7]['owner']);
+        self::assertSame(6, (int) (is_scalar($rows[7]['version']) ? $rows[7]['version'] : -1));
 
         [$code, $out] = $this->cli(['migrate']);
         self::assertSame(0, $code);
@@ -228,7 +234,7 @@ abstract class ContentMigrationCases extends TestCase
         $pdo = $this->migrate();
 
         $tables = self::column($pdo, "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' AND table_name LIKE 'cv_content_%' ORDER BY table_name");
-        self::assertSame(['cv_content_item', 'cv_content_revision', 'cv_content_translation_group'], $tables);
+        self::assertSame(['cv_content_audit', 'cv_content_item', 'cv_content_revision', 'cv_content_translation_group'], $tables);
 
         $types = [];
         foreach (self::rows($pdo, "SELECT table_name || '.' || column_name AS c, data_type FROM information_schema.columns WHERE table_name LIKE 'cv_content_%' AND data_type IN ('timestamp with time zone', 'jsonb', 'uuid', 'bigint')") as $row) {
@@ -411,5 +417,83 @@ abstract class ContentMigrationCases extends TestCase
         $pdo->prepare('DELETE FROM cv_content_translation_group WHERE id = ?')->execute([$group]);
 
         self::assertSame(0, self::rowCount($pdo, 'SELECT count(*) FROM cv_content_translation_group'));
+    }
+    // ------------------------------------------------------------- migration 0002 (publishing, ADR-027)
+
+    #[Test]
+    public function publishingColumnsAreAdditiveAndNullable(): void
+    {
+        $pdo = $this->migrate();
+        $item = self::item($pdo, self::group($pdo));
+
+        $row = self::rows($pdo, "SELECT published_at, published_by, first_published_at FROM cv_content_item WHERE id = '" . $item . "'")[0];
+        self::assertSame([null, null, null], array_values($row), 'An item written without the new columns is a never-published draft.');
+        $types = [];
+        foreach (self::rows($pdo, "SELECT column_name, data_type FROM information_schema.columns WHERE table_name = 'cv_content_item' AND column_name IN ('published_at', 'published_by', 'first_published_at')") as $column) {
+            self::assertIsString($column['column_name']);
+            self::assertIsString($column['data_type']);
+            $types[$column['column_name']] = $column['data_type'];
+        }
+        ksort($types);
+        self::assertSame(['first_published_at' => 'timestamp with time zone', 'published_at' => 'timestamp with time zone', 'published_by' => 'uuid'], $types);
+    }
+
+    #[Test]
+    public function aPublishedPointerNeedsATimeAndTheFirstPublicationTime(): void
+    {
+        $pdo = $this->migrate();
+        $item = self::item($pdo, self::group($pdo));
+        $revision = self::revision($pdo, $item);
+
+        // The pointer without published_at violates the pair constraint.
+        self::assertSqlState('23514', fn() => $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . $revision . "' WHERE id = '" . $item . "'"));
+        // published_at without the pointer violates it too.
+        self::assertSqlState('23514', fn() => $pdo->exec("UPDATE cv_content_item SET published_at = now() WHERE id = '" . $item . "'"));
+        // The pointer and the time without first_published_at violate the first-publication constraint.
+        self::assertSqlState('23514', fn() => $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . $revision . "', published_at = now() WHERE id = '" . $item . "'"));
+        // A publisher without a publication is refused.
+        self::assertSqlState('23514', fn() => $pdo->exec("UPDATE cv_content_item SET published_by = '" . self::uuid() . "' WHERE id = '" . $item . "'"));
+
+        $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . $revision . "', published_at = now(), first_published_at = now() WHERE id = '" . $item . "'");
+        self::assertSame($revision, self::scalar($pdo, 'SELECT published_revision_id FROM cv_content_item'));
+        // After an unpublish the first publication time may stay.
+        $pdo->exec("UPDATE cv_content_item SET published_revision_id = NULL, published_at = NULL WHERE id = '" . $item . "'");
+        self::assertNotNull(self::scalar($pdo, 'SELECT first_published_at FROM cv_content_item'));
+    }
+
+    #[Test]
+    public function thePublishedRevisionMustBelongToTheSameItem(): void
+    {
+        $pdo = $this->migrate();
+        $group = self::group($pdo);
+        $item = self::item($pdo, $group, 'core/page', 'en', 'one');
+        $other = self::item($pdo, $group, 'core/page', 'it', 'uno');
+        self::revision($pdo, $item);
+        $foreign = self::revision($pdo, $other);
+
+        self::assertSqlState('23503', fn() => $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . $foreign . "', published_at = now(), first_published_at = now() WHERE id = '" . $item . "'"));
+        self::assertSqlState('23503', fn() => $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . self::uuid() . "', published_at = now(), first_published_at = now() WHERE id = '" . $item . "'"));
+    }
+
+    #[Test]
+    public function aPublishedItemCanBeDeletedWithItsRevisions(): void
+    {
+        $pdo = $this->migrate();
+        $item = self::item($pdo, self::group($pdo));
+        $revision = self::revision($pdo, $item);
+        $pdo->exec("UPDATE cv_content_item SET published_revision_id = '" . $revision . "', published_at = now(), first_published_at = now() WHERE id = '" . $item . "'");
+
+        $pdo->prepare('DELETE FROM cv_content_item WHERE id = ?')->execute([$item]);
+
+        self::assertSame(0, self::rowCount($pdo, 'SELECT count(*) FROM cv_content_revision'), 'The published pointer must not block the delete cascade.');
+    }
+
+    #[Test]
+    public function theAuditTableIsAppendOnlyByContractAndHasNoForeignKey(): void
+    {
+        $pdo = $this->migrate();
+
+        self::assertSame(0, self::rowCount($pdo, "SELECT count(*) FROM pg_constraint WHERE conrelid = 'cv_content_audit'::regclass AND contype = 'f'"), 'An audit row must outlive the item it names (ADR-012).');
+        self::assertSame(0, self::rowCount($pdo, "SELECT count(*) FROM information_schema.triggers WHERE event_object_table = 'cv_content_audit'"));
     }
 }

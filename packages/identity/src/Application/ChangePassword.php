@@ -7,6 +7,8 @@ namespace ChartaVacua\Identity\Application;
 use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Audit\AuditActor;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Domain\Password\PasswordHasher;
 use ChartaVacua\Identity\Domain\Password\PasswordPolicy;
 use ChartaVacua\Identity\Domain\Session\IssuedSession;
@@ -38,6 +40,7 @@ final readonly class ChangePassword
         private ThrottleService $throttle,
         private SessionService $sessions,
         private \ChartaVacua\Kernel\Clock\Clock $clock,
+        private AuditRecorder $audit,
     ) {}
 
     /**
@@ -79,6 +82,7 @@ final readonly class ChangePassword
                 throw new IdentityException(IdentityErrorCode::AuthRequired, 'Authentication is required.');
             }
             $repositories->sessions->deleteByUserExcept($user->id, $currentSession);
+            $this->audit->record($connection, AuditActor::user($user->id), 'identity.password.change', 'user', $user->id->toString());
 
             return $this->sessions->start($user->id, SessionState::Active, $currentSession);
         });

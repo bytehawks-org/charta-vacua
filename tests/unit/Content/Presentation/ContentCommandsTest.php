@@ -39,7 +39,7 @@ final class ContentCommandsTest extends TestCase
         $names = array_map(static fn(Command $c): string => $c->name(), self::commands());
         sort($names);
 
-        self::assertSame(['content:create', 'content:delete', 'content:list', 'content:revise', 'content:show', 'content:type:list'], $names);
+        self::assertSame(['content:create', 'content:delete', 'content:list', 'content:publish', 'content:revise', 'content:show', 'content:type:list', 'content:unpublish'], $names);
     }
 
     #[Test]

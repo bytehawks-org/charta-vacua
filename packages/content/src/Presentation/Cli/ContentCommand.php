@@ -13,6 +13,7 @@ use ChartaVacua\Content\Application\ContentUseCases;
 use ChartaVacua\Content\Application\ValidationFailedException;
 use ChartaVacua\Content\ContentModule;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Auth\Principal;
 use ChartaVacua\Kernel\Json\StrictJsonDecoder;
 
 /**
@@ -49,6 +50,15 @@ abstract class ContentCommand implements Command
 
             throw $e;
         }
+    }
+
+    /**
+     * The principal of every CLI action: the operator (ADR-026 section 3). It holds every active permission, so the commands
+     * never meet a denial; shell access is the trust boundary. Its actor and author id are stored as NULL, never as the nil UUID.
+     */
+    protected static function operator(): Principal
+    {
+        return Principal::operator();
     }
 
     abstract protected function execute(ContentUseCases $useCases, Input $input, Output $output): int;

@@ -27,6 +27,19 @@ final class PublicOperations
         'POST /api/v1/auth/logout',
     ];
 
+    /**
+     * Operations that a user who must enrol a second factor (role in `identity.mfa.required_roles`, no confirmed TOTP) may call,
+     * besides the anonymous ones (which include `GET /api/v1/auth/session`): enrolment, logout and password change.
+     */
+    public const array MFA_ENROLMENT = [
+        'POST /api/v1/auth/mfa/totp',
+        'POST /api/v1/auth/mfa/totp/confirm',
+        'POST /api/v1/auth/mfa/recovery-codes',
+        'DELETE /api/v1/auth/mfa/totp',
+        'POST /api/v1/auth/logout',
+        'POST /api/v1/auth/password',
+    ];
+
     private function __construct() {}
 
     public static function isAnonymous(string $method, string $path): bool
@@ -37,5 +50,10 @@ final class PublicOperations
     public static function isAllowedWhileMfaPending(string $method, string $path): bool
     {
         return in_array($method . ' ' . $path, [...self::ANONYMOUS, ...self::MFA_PENDING], true);
+    }
+
+    public static function isAllowedWhileMfaEnrolmentRequired(string $method, string $path): bool
+    {
+        return in_array($method . ' ' . $path, [...self::ANONYMOUS, ...self::MFA_ENROLMENT], true);
     }
 }

@@ -12,9 +12,17 @@
       "get": {
         "operationId": "content.type.list",
         "summary": "List content types",
-        "description": "The content types of the installation, sorted by ID.",
+        "description": "The content types of the installation, sorted by ID. Needs `content.item.read` or a draft read permission (roles `reader`, `author`, `editor`, `admin`).",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "responses": {
           "200": {
@@ -26,6 +34,9 @@
                 }
               }
             }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
           },
           "403": {
             "$ref": "#/components/responses/Problem"
@@ -40,9 +51,17 @@
       "get": {
         "operationId": "content.list",
         "summary": "List content items",
-        "description": "Items ordered by ID (UUIDv7, oldest first) with cursor pagination. Filters are optional. The list holds no titles; read an item for its current revision.",
+        "description": "Items ordered by ID (UUIDv7, oldest first) with cursor pagination. Filters are optional. The list holds no titles; read an item for its current revision. Lists only what the caller may read (ADR-027 section 4). `content.draft.read` sees every item with its current revision; `content.draft.read_own` adds the own items (author of the first revision) with their current revision; `content.item.read` alone sees published items only. A caller that may read nothing gets an empty page. The filter is applied before paging, so a page is never short because of hidden items.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -94,6 +113,9 @@
           "400": {
             "$ref": "#/components/responses/Problem"
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
@@ -108,9 +130,17 @@
       "post": {
         "operationId": "content.create",
         "summary": "Create a content item",
-        "description": "Creates an item and its first revision. With `translationGroupId` the item joins an existing translation group, which must not hold the locale yet. A slug collision is an error (409), never a silent suffix.",
+        "description": "Creates an item and its first revision. With `translationGroupId` the item joins an existing translation group, which must not hold the locale yet. A slug collision is an error (409), never a silent suffix. Needs `content.item.create` (roles `author`, `editor`, `admin`); a caller without it gets 403 before the body is read. The principal becomes the author of revision 1 and so the owner of the item.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "requestBody": {
           "required": true,
@@ -144,6 +174,9 @@
           "400": {
             "$ref": "#/components/responses/Problem"
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
@@ -169,9 +202,17 @@
       "get": {
         "operationId": "content.get",
         "summary": "Get a content item",
-        "description": "The item with its current revision. The `ETag` is the lock version; send it as `If-Match` to revise or delete. The API never falls back to another locale.",
+        "description": "The item with its current revision. The `ETag` is the lock version; send it as `If-Match` to revise or delete. The API never falls back to another locale. Needs `content.item.read` or a draft read permission. A caller that can read the draft of the item gets the current revision (`revision.kind` is `current`) and the derived `state`; a caller with `content.item.read` only gets the published revision (`revision.kind` is `published`, `state` is `published`, no current-revision pointer). An item the caller cannot read answers 404, like a missing one.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -194,6 +235,9 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
@@ -208,9 +252,17 @@
       "delete": {
         "operationId": "content.delete",
         "summary": "Delete a content item",
-        "description": "Physically deletes the item and its revisions. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version.",
+        "description": "Physically deletes the item and its revisions. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. Needs `content.item.delete`, or `content.item.delete_own` on an own item that was never published (`firstPublishedAt` is null; it stays set after an unpublish). An item the caller cannot read answers 404; one it can read but may not delete answers 403.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -225,6 +277,9 @@
             "description": "The item was deleted."
           },
           "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
             "$ref": "#/components/responses/Problem"
           },
           "403": {
@@ -249,9 +304,17 @@
       "get": {
         "operationId": "content.revision.list",
         "summary": "List revisions of an item",
-        "description": "Revision metadata (no fields, no document), oldest first, with cursor pagination.",
+        "description": "Revision metadata (no fields, no document), oldest first, with cursor pagination. Revisions are drafts: needs `content.draft.read`, or `content.draft.read_own` on an own item. Anyone else gets 404.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -278,6 +341,9 @@
           "400": {
             "$ref": "#/components/responses/Problem"
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
@@ -292,9 +358,17 @@
       "post": {
         "operationId": "content.revision.create",
         "summary": "Save a new revision",
-        "description": "Saves a new revision and makes it current. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. Earlier revisions never change.",
+        "description": "Saves a new revision and makes it current. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. Earlier revisions never change. Needs `content.item.update`, or `content.item.update_own` on an own item. The caller becomes the author of the revision. An item the caller cannot read answers 404; one it can read but may not change answers 403.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -336,6 +410,9 @@
           "400": {
             "$ref": "#/components/responses/Problem"
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
@@ -367,9 +444,17 @@
       "get": {
         "operationId": "content.revision.get",
         "summary": "Get one revision",
-        "description": "One revision of the item by its number.",
+        "description": "One revision of the item by its number. Revisions are drafts: needs `content.draft.read`, or `content.draft.read_own` on an own item. Anyone else gets 404.",
         "tags": [
           "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
         ],
         "parameters": [
           {
@@ -390,10 +475,234 @@
               }
             }
           },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
           "403": {
             "$ref": "#/components/responses/Problem"
           },
           "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}/publish": {
+      "post": {
+        "operationId": "content.publish",
+        "summary": "Publish a revision",
+        "description": "Sets the published revision of the item to the revision `revision` of the body, or to the current revision when there is no body (ADR-027 section 2). ONE row is updated, so readers see the old or the new published revision, never a mix; the revisions are not changed. `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. A revision number the item does not have is 422 `content.publish.invalid_revision`. Needs `content.item.publish` and the right to read the draft of the item (role `editor` or `admin`); the change is audited with the revision number. The response is the item with its current revision and the new `ETag`.",
+        "tags": [
+          "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The item, now published.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}/unpublish": {
+      "post": {
+        "operationId": "content.unpublish",
+        "summary": "Unpublish a content item",
+        "description": "Clears the published revision; the item is a draft again (ADR-027 section 2). `If-Match` is required: 428 when missing, 412 when it does not match the current lock version. An item that is not published is 409 `content.publish.not_published`. Needs `content.item.publish` and the right to read the draft of the item; the change is audited. The first publication time stays, so `content.item.delete_own` does not reopen.",
+        "tags": [
+          "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item, now a draft.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "default": {
+            "$ref": "#/components/responses/Problem"
+          }
+        }
+      }
+    },
+    "/api/v1/contents/{id}/preview": {
+      "get": {
+        "operationId": "content.preview",
+        "summary": "Preview the draft of a content item",
+        "description": "The current revision of the item, or the revision `revision`, with its document, for rendering a draft (ADR-027 section 5). Needs `content.draft.read`, or `content.draft.read_own` on an own item; anyone else gets 404. The answer is `Cache-Control: private, no-store`. `revision.kind` is `current`, `published` or `historic` (an older revision that is neither).",
+        "tags": [
+          "content"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/ContentId"
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "description": "Revision number, from 1. Default: the current revision.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The item with the previewed revision.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Cache-Control": {
+                "description": "Always `private, no-store`.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Content"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem"
+          },
+          "422": {
             "$ref": "#/components/responses/Problem"
           },
           "default": {
@@ -501,8 +810,11 @@
           "type",
           "locale",
           "slug",
+          "state",
           "currentRevisionId",
           "publishedRevisionId",
+          "publishedAt",
+          "publishedBy",
           "lockVersion",
           "createdAt",
           "updatedAt"
@@ -526,12 +838,22 @@
           "slug": {
             "type": "string"
           },
+          "state": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "published_with_changes"
+            ],
+            "description": "Derived from the revision pointers (ADR-027 section 1). A caller that may not read drafts always sees `published`."
+          },
           "currentRevisionId": {
             "type": [
               "string",
               "null"
             ],
-            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "Null for a caller that may not read the draft of the item."
           },
           "publishedRevisionId": {
             "type": [
@@ -539,6 +861,22 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "publishedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "UTC, RFC 3339 with `Z`. Null while the item is a draft."
+          },
+          "publishedBy": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+            "description": "User that published; null for a draft, for the operator, and for a caller that may not read drafts."
           },
           "lockVersion": {
             "type": "integer",
@@ -609,6 +947,15 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "current",
+              "published",
+              "historic"
+            ],
+            "description": "Only in the `revision` of an item response: which revision this is. `current` and `published` as in ADR-027 section 4; `historic` for a preview of another revision."
           }
         }
       },
@@ -659,7 +1006,7 @@
         }
       },
       "Content": {
-        "description": "An item with its current revision.",
+        "description": "An item with one revision: the current revision for a caller that may read the draft, the published revision otherwise (`revision.kind`).",
         "type": "object",
         "required": [
           "item",
@@ -808,6 +1155,17 @@
             "items": {
               "$ref": "#/components/schemas/ContentType"
             }
+          }
+        }
+      },
+      "PublishRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "revision": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Number of the revision to publish. Default: the current revision."
           }
         }
       }

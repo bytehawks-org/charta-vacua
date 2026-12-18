@@ -7,6 +7,8 @@ namespace ChartaVacua\Identity\Application;
 use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Audit\AuditActor;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Auth\Principal;
 use ChartaVacua\Identity\Domain\Mfa\RecoveryCodes;
 use ChartaVacua\Identity\Domain\Mfa\TotpCodeChecker;
@@ -53,6 +55,7 @@ final readonly class MfaService
         private CredentialRevoker $revoker,
         private Clock $clock,
         private string $issuer,
+        private AuditRecorder $audit,
     ) {}
 
     /** True when the user has a confirmed TOTP enrolment. */
@@ -108,10 +111,12 @@ final readonly class MfaService
                 return null;
             }
 
+            $this->audit->record($connection, AuditActor::fromPrincipal($principal), 'identity.mfa.enable', 'user', $principal->userId->toString());
+
             return $this->storeNewRecoveryCodes($repositories, $principal->userId, $now);
         });
 
-        return $this->finish($key, 'code', $codes);
+        return $this->finish($principal, $key, 'code', $codes);
     }
 
     /**
@@ -123,7 +128,7 @@ final readonly class MfaService
     public function disable(Principal $principal, #[\SensitiveParameter] ?string $code, #[\SensitiveParameter] ?string $recoveryCode): void
     {
         $this->recent->assert($principal);
-        $this->withFactor($principal, $code, $recoveryCode, true, function (IdentityRepositories $repositories) use ($principal): bool {
+        $this->withFactor($principal, $code, $recoveryCode, true, 'identity.mfa.disable', function (IdentityRepositories $repositories) use ($principal): bool {
             $repositories->recoveryCodes->deleteByUser($principal->userId);
             $repositories->totp->delete($principal->userId);
 
@@ -144,7 +149,7 @@ final readonly class MfaService
         $this->recent->assert($principal);
         $now = $this->clock->now();
 
-        return $this->withFactor($principal, $code, $recoveryCode, true, fn(IdentityRepositories $repositories): array => $this->storeNewRecoveryCodes($repositories, $principal->userId, $now));
+        return $this->withFactor($principal, $code, $recoveryCode, true, 'identity.mfa.recovery_regenerate', fn(IdentityRepositories $repositories): array => $this->storeNewRecoveryCodes($repositories, $principal->userId, $now));
     }
 
     /**
@@ -161,7 +166,7 @@ final readonly class MfaService
         }
         $pending = Uuid::parse($principal->credentialId);
 
-        return $this->withFactor($principal, $code, $recoveryCode, false, fn(): IssuedSession => $this->sessions->start($principal->userId, SessionState::Active, $pending));
+        return $this->withFactor($principal, $code, $recoveryCode, false, null, fn(): IssuedSession => $this->sessions->start($principal->userId, SessionState::Active, $pending));
     }
 
     /**
@@ -181,6 +186,7 @@ final readonly class MfaService
             $had = $repositories->totp->delete($user->id);
             $repositories->recoveryCodes->deleteByUser($user->id);
             $this->revoker->revokeSessions($connection, $user->id);
+            $this->audit->record($connection, AuditActor::cli(), 'identity.mfa.reset', 'user', $user->id->toString(), details: ['hadMfa' => $had]);
 
             return $had;
         });
@@ -193,17 +199,18 @@ final readonly class MfaService
      *
      * @param \Closure(IdentityRepositories): T $onSuccess
      * @param bool $requireEnabled true for the management calls: no confirmed enrolment gives `identity.mfa.not_enrolled`
+     * @param string|null $auditAction audit action written in the same transaction after a valid factor; null writes nothing (the login step)
      *
      * @return T
      */
-    private function withFactor(Principal $principal, #[\SensitiveParameter] ?string $code, #[\SensitiveParameter] ?string $recoveryCode, bool $requireEnabled, \Closure $onSuccess): mixed
+    private function withFactor(Principal $principal, #[\SensitiveParameter] ?string $code, #[\SensitiveParameter] ?string $recoveryCode, bool $requireEnabled, ?string $auditAction, \Closure $onSuccess): mixed
     {
         $key = $this->throttleKey($principal);
         $this->assertNotThrottled($key);
         $now = $this->clock->now();
 
         $result = null;
-        $valid = $this->transactions->run(function (Connection $connection) use ($principal, $code, $recoveryCode, $requireEnabled, $onSuccess, $now, &$result): bool {
+        $valid = $this->transactions->run(function (Connection $connection) use ($principal, $code, $recoveryCode, $requireEnabled, $auditAction, $onSuccess, $now, &$result): bool {
             $repositories = $this->repositories->create($connection);
             if ($requireEnabled && $repositories->totp->find($principal->userId)?->isConfirmed() !== true) {
                 throw new IdentityException(IdentityErrorCode::MfaNotEnrolled, 'Multi-factor authentication is not enabled.');
@@ -212,11 +219,14 @@ final readonly class MfaService
                 return false;
             }
             $result = $onSuccess($repositories);
+            if ($auditAction !== null) {
+                $this->audit->record($connection, AuditActor::fromPrincipal($principal), $auditAction, 'user', $principal->userId->toString());
+            }
 
             return true;
         });
 
-        return $this->finish($key, $code !== null ? 'code' : 'recoveryCode', $valid ? $result : null);
+        return $this->finish($principal, $key, $code !== null ? 'code' : 'recoveryCode', $valid ? $result : null);
     }
 
     /**
@@ -224,15 +234,18 @@ final readonly class MfaService
      *
      * @template T
      *
+     * @param Principal $principal the actor of the audit row written for a failure
      * @param string $field name of the request member that held the factor (context for the field error)
      * @param T|null $result null stands for "the factor was not valid" (a valid outcome is never null)
      *
      * @return T
      */
-    private function finish(string $key, string $field, mixed $result): mixed
+    private function finish(Principal $principal, string $key, string $field, mixed $result): mixed
     {
         if ($result === null) {
             $this->throttle->recordFailure(ThrottleScope::Mfa, $key);
+            // Own transaction: the work rolled back, the failed attempt stays visible. The factor kind is stored, never the code.
+            $this->audit->failed(AuditActor::fromPrincipal($principal), 'identity.mfa.verify', 'user', $principal->userId->toString(), ['factor' => $field === 'code' ? 'totp' : 'recovery']);
 
             throw new IdentityException(IdentityErrorCode::MfaInvalidCode, 'The code is not valid.', ['field' => $field]);
         }

@@ -78,3 +78,22 @@ Permission declaration and inactive permissions; role union; `_own` rules with a
 
 - Group-to-role mapping for SSO (post-1.0).
 - Field-level permissions (not planned before a concrete need).
+
+## Implementation notes (M2)
+
+Status stays Accepted. Implemented on 2026-12-18 (E15).
+
+- **Registries.** `auth.permissions` (service `core.permission_registry`, entries `PermissionDefinition`, declared in `Application::boot()`). `audit.sources` (service `core.audit_sources`). A permission that no active module declares is never granted; the check is in `RbacAuthorizer`.
+- **Permissions.** Identity: `identity.user.read`, `identity.user.manage`, `identity.role.manage`, `identity.token.manage`, `identity.audit.read`. Content: the nine of [ADR-027 section 3](ADR-027-publishing-preview-m2.md#3-permissions-of-chartacontent). There is no wildcard and no superuser flag.
+- **Tables.** `cv_identity_role`, `cv_identity_role_permission`, `cv_identity_user_role` (identity migration `0005_roles`, built-in roles seeded). A PostgreSQL trigger refuses the deletion of a built-in role. Audit: `cv_identity_audit` (identity `0006_audit`) and `cv_content_audit` (content `0002_publishing_audit`). The writer is `AuditTable` in `packages/database`.
+- **Contracts.** `Authorizer` (`decide`, `authorize`) with the implementation `RbacAuthorizer`. Types: `ResourceRef`, `Decision`, `DecisionReason`, `AccessDenied` (`identity.access.denied`, 403). `RbacAuthorizer` caches effective permissions per principal in a `WeakMap`; no cache survives the request.
+- **Operator.** The CLI runs as `Principal::operator()`, with the nil UUID as user ID, which no stored user has. `Principal::isOperator()` identifies it. No HTTP authenticator can produce the CLI kind (test `OperatorPrincipalIsCliOnlyTest`).
+- **Role changes.** `RoleService` checks `identity.role.manage`. The CLI role commands run as the operator. Role editing has no HTTP API; custom roles exist only in the database.
+- **Last administrator.** `LastAdminGuard` locks the active `admin` rows. It refuses the revocation of the last `admin` role and the disabling of the last active `admin` (`identity.role.last_admin`, 409).
+- **Read denial.** An unreadable resource answers 404, not 403. For identity: one user and its tokens (`identity.user.not_found`). For content: items and draft endpoints. The denial is still audited.
+- **Denial order.** The API checks the permission before it validates the body. A denial is audited before validation.
+- **Matrix.** `tests/fixtures/authz/AuthorizationMatrix.php` lists each protected operation with an allowed and a denied role. `pending` is empty. `tests/unit/OpenApi/RouteCoverageTest` checks the routes against the documented operations.
+- **Audit events (identity).** `identity.user.{create,update,disable,enable,password_set}`, `identity.password.{change,reset,reset_issue}`, `identity.auth.{login,logout,logout_all}`, `identity.token.{create,revoke}`, `identity.mfa.{enable,disable,recovery_regenerate,reset,verify}`, `identity.role.{grant,revoke,permission_add,permission_remove}`. Denials use the permission name as action. A failed login of an existing user is recorded.
+- **Audit.** Rows carry the actor (`user`, `token`, `cli`, `system`). The operator is stored with a NULL actor ID. `details` holds IDs, field names and state changes. A key that contains `password`, `token`, `secret`, `code` or `csrf` is rejected, except `tokenId`. The read path is `GET /api/v1/audit` (`identity.audit.list`, cursor paging) and `audit:list` (JSON lines, last line `{"nextCursor":...}`). The merge reads the sources, sorts in PHP, and has no per-source access control.
+- **Known limits.** Successful reads are not audited. A login with an unknown username has no actor and is not audited. There is no retention for audit rows (ADR-018). Permission checks read the database on each request. A denial inside a use-case transaction rolls back with that transaction; the denial row itself uses its own transaction.
+- **Verification.** PostgreSQL 18 and 19 suites: `IdentityAuthorizationMatrixPg18Test` and `Pg19Test`, `ContentAuthzPg18Test` and `Pg19Test`, `IdentityAuditPg18Test` and `Pg19Test`, `IdentityAuditHttpPg18Test` and `Pg19Test`, `IdentityUserAdminPg18Test` and `Pg19Test`. Unit tests: `tests/unit/Identity/Authz/`, `tests/unit/Identity/Audit/`.

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Tests\Fixtures\Content;
 
+use ChartaVacua\Content\Application\ContentAccess;
+use ChartaVacua\Content\Application\ContentAudit;
 use ChartaVacua\Content\Application\ContentPayloadValidator;
 use ChartaVacua\Content\Application\ContentRequestParser;
 use ChartaVacua\Content\Application\ContentUseCases;
@@ -14,6 +16,9 @@ use ChartaVacua\Content\Application\GetRevision;
 use ChartaVacua\Content\Application\ListContents;
 use ChartaVacua\Content\Application\ListContentTypes;
 use ChartaVacua\Content\Application\ListRevisions;
+use ChartaVacua\Content\Application\PreviewContent;
+use ChartaVacua\Content\Application\PublishContent;
+use ChartaVacua\Content\Application\UnpublishContent;
 use ChartaVacua\Content\Application\ReviseContent;
 use ChartaVacua\Content\ContentModule;
 use ChartaVacua\Content\Document\DocumentNormalizer;
@@ -25,6 +30,14 @@ use ChartaVacua\Content\Domain\Type\ContentTypeRegistry;
 use ChartaVacua\Content\Infrastructure\Persistence\PgRepositoryFactory;
 use ChartaVacua\Content\Infrastructure\Type\ContentTypeLoader;
 use ChartaVacua\Database\TransactionalConnection;
+use ChartaVacua\Identity\Application\StoredPermissionGrants;
+use ChartaVacua\Identity\Auth\Principal;
+use ChartaVacua\Identity\Authz\Authorizer;
+use ChartaVacua\Identity\Authz\PermissionDefinition;
+use ChartaVacua\Identity\Authz\PermissionRegistry;
+use ChartaVacua\Identity\Authz\RbacAuthorizer;
+use ChartaVacua\Identity\Infrastructure\Persistence\PgRepositoryFactory as IdentityRepositoryFactory;
+use ChartaVacua\Kernel\Clock\SystemClock;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
 
@@ -48,24 +61,55 @@ final class ContentKit
         return new LocalePolicy([$en, ContentLocale::fromString('it')], $en);
     }
 
-    public static function useCases(TransactionalConnection $connection, ?ContentTypeRegistry $types = null): ContentUseCases
+    /** The operator principal of the CLI: holds every active permission, stores NULL as actor. */
+    public static function operator(): Principal
+    {
+        return Principal::operator();
+    }
+
+    /**
+     * The nine permissions of ADR-027 section 3, as the content module registers them.
+     */
+    public static function permissions(): PermissionRegistry
+    {
+        $definitions = [];
+        foreach (['content.item.read', 'content.draft.read', 'content.draft.read_own', 'content.item.create', 'content.item.update', 'content.item.update_own', 'content.item.delete', 'content.item.delete_own', 'content.item.publish'] as $permission) {
+            $definitions[] = new PermissionDefinition($permission, ContentModule::OWNER, 'content.permission.label.item_read');
+        }
+
+        return PermissionRegistry::of($definitions);
+    }
+
+    /** The default-deny RBAC authorizer over the roles stored in the database of the connection. */
+    public static function authorizer(TransactionalConnection $connection): Authorizer
+    {
+        return new RbacAuthorizer(self::permissions(), new StoredPermissionGrants(new TransactionManager($connection), new IdentityRepositoryFactory()));
+    }
+
+    public static function useCases(TransactionalConnection $connection, ?ContentTypeRegistry $types = null, ?Authorizer $authorizer = null): ContentUseCases
     {
         $types ??= self::types();
         $documents = TypeRegistry::core();
         $validator = new ContentPayloadValidator(new DocumentValidator($documents), new DocumentNormalizer($documents), $documents);
         $transactions = new TransactionManager($connection);
         $repositories = new PgRepositoryFactory();
+        $audit = new ContentAudit($transactions, new SystemClock(), static fn(): ?string => null);
+        $access = new ContentAccess($authorizer ?? self::authorizer($connection), $audit);
 
         return new ContentUseCases(
             new ContentRequestParser(),
-            new ListContentTypes($types),
-            new CreateContent($transactions, $repositories, $types, self::policy(), $validator),
-            new ReviseContent($transactions, $repositories, $types, $validator),
-            new GetContent($transactions, $repositories),
-            new ListContents($transactions, $repositories),
-            new ListRevisions($transactions, $repositories),
-            new GetRevision($transactions, $repositories),
-            new DeleteContent($transactions, $repositories),
+            new ListContentTypes($types, $access),
+            new CreateContent($transactions, $repositories, $types, self::policy(), $validator, $access, $audit),
+            new ReviseContent($transactions, $repositories, $types, $validator, $access, $audit),
+            new GetContent($transactions, $repositories, $access),
+            new ListContents($transactions, $repositories, $access),
+            new ListRevisions($transactions, $repositories, $access),
+            new GetRevision($transactions, $repositories, $access),
+            new DeleteContent($transactions, $repositories, $access, $audit),
+            new PublishContent($transactions, $repositories, $access, $audit),
+            new UnpublishContent($transactions, $repositories, $access, $audit),
+            new PreviewContent($transactions, $repositories, $access),
+            $access,
         );
     }
 

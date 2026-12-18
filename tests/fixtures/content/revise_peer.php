@@ -37,7 +37,7 @@ try {
     );
     $useCases = ContentKit::useCases(new PdoConnection($settings));
     try {
-        $view = $useCases->revise->execute(Uuid::parse((string) getenv('CHARTA_PEER_ITEM')), (int) getenv('CHARTA_PEER_LOCK'), new NewRevision('From the peer', [], ContentKit::document('Peer')));
+        $view = $useCases->revise->execute(ContentKit::operator(), Uuid::parse((string) getenv('CHARTA_PEER_ITEM')), (int) getenv('CHARTA_PEER_LOCK'), new NewRevision('From the peer', [], ContentKit::document('Peer')));
         fwrite(STDOUT, 'ok ' . $view->revision->number . "\n");
     } catch (KernelException $e) {
         fwrite(STDOUT, $e->errorCode()->value . "\n");

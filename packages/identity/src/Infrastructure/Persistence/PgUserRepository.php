@@ -86,6 +86,43 @@ final class PgUserRepository implements UserRepository
         return array_map(self::hydrate(...), $rows);
     }
 
+    public function page(?UserStatus $status, ?string $usernamePrefix, ?string $after, int $limit): array
+    {
+        $rows = $this->connection->fetchAll(
+            'SELECT ' . self::COLUMNS . ' FROM cv_identity_user
+              WHERE (CAST(:status AS text) IS NULL OR status = CAST(:status AS text))
+                AND (CAST(:prefix AS text) IS NULL OR starts_with(username, CAST(:prefix AS text)))
+                AND (CAST(:after AS text) IS NULL OR username > CAST(:after AS text))
+              ORDER BY username LIMIT :limit',
+            ['status' => $status?->value, 'prefix' => $usernamePrefix, 'after' => $after, 'limit' => $limit],
+        );
+
+        return array_map(self::hydrate(...), $rows);
+    }
+
+    public function updateProfile(UserId $id, string $displayName, ?Email $email, \DateTimeImmutable $now): bool
+    {
+        if ($email !== null) {
+            $taken = $this->connection->fetchOne('SELECT 1 AS found FROM cv_identity_user WHERE email = :email AND id <> :id', ['email' => $email->value, 'id' => $id]);
+            if ($taken !== null) {
+                throw new IdentityException(IdentityErrorCode::UserEmailTaken, 'The email address is already used.');
+            }
+        }
+
+        return $this->connection->execute(
+            'UPDATE cv_identity_user SET display_name = :display, email = :email, updated_at = CAST(:now AS timestamptz) WHERE id = :id',
+            ['id' => $id, 'display' => $displayName, 'email' => $email?->value, 'now' => Timestamp::toSql($now)],
+        ) === 1;
+    }
+
+    public function enable(UserId $id, \DateTimeImmutable $now): bool
+    {
+        return $this->connection->execute(
+            "UPDATE cv_identity_user SET status = 'active', updated_at = CAST(:now AS timestamptz) WHERE id = :id",
+            ['id' => $id, 'now' => Timestamp::toSql($now)],
+        ) === 1;
+    }
+
     public function setPasswordHash(UserId $id, string $hash, \DateTimeImmutable $now): bool
     {
         return $this->connection->execute(

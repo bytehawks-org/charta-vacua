@@ -16,8 +16,8 @@ use ChartaVacua\Identity\Domain\User\UserId;
  *
  * `$tokenPermissions` is set for a `Token` principal only: the permission list stored with the personal access
  * token, or null when the token carries no list (all permissions of the user). It is NOT the effective
- * permission set. The Authorizer (RBAC, a later task) MUST intersect it with the current permissions of
- * the user; the identity module only stores and exposes it.
+ * permission set. The {@see \ChartaVacua\Identity\Authz\RbacAuthorizer} intersects it with the current permissions of
+ * the user.
  *
  * A `Token` principal has `$mfaSatisfied` = true: a token can only be created through a browser session
  * that authenticated in the last 10 minutes and, when MFA is enabled, passed the second factor. Its
@@ -25,6 +25,8 @@ use ChartaVacua\Identity\Domain\User\UserId;
  */
 final readonly class Principal
 {
+    private const string NIL_USER_ID = '00000000-0000-0000-0000-000000000000';
+
     /**
      * @param list<string>|null $tokenPermissions
      */
@@ -40,6 +42,30 @@ final readonly class Principal
         private ?string $csrfToken = null,
         public ?array $tokenPermissions = null,
     ) {}
+
+    /**
+     * The operator principal of the CLI (ADR-026 section 3): the {@see \ChartaVacua\Identity\Authz\Authorizer} grants it every active
+     * permission. It has no user: `$userId` is the nil UUID, a placeholder that no stored user can have (users get UUIDv7), so it never
+     * matches the owner of a resource. No HTTP authenticator produces it.
+     */
+    public static function operator(?\DateTimeImmutable $now = null): self
+    {
+        return new self(
+            PrincipalKind::Cli,
+            UserId::tryFromString(self::NIL_USER_ID) ?? throw new \LogicException('The nil UUID is not accepted.'),
+            'operator',
+            'Operator',
+            'cli',
+            $now ?? new \DateTimeImmutable(),
+            true,
+        );
+    }
+
+    /** True for the operator principal of the CLI (see {@see self::operator()}). */
+    public function isOperator(): bool
+    {
+        return $this->kind === PrincipalKind::Cli;
+    }
 
     /** True when the principal comes from a browser session cookie (the only kind that needs CSRF protection). */
     public function isSession(): bool

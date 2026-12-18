@@ -102,7 +102,7 @@ abstract class ContentCliCases extends TestCase
         [$code, $out] = $this->cli(['list'], withDatabase: false);
 
         self::assertSame(0, $code);
-        foreach (['content:type:list', 'content:list', 'content:show', 'content:create', 'content:revise', 'content:delete'] as $name) {
+        foreach (['content:type:list', 'content:list', 'content:show', 'content:create', 'content:revise', 'content:delete', 'content:publish', 'content:unpublish'] as $name) {
             self::assertStringContainsString($name, $out);
         }
     }
@@ -277,5 +277,42 @@ abstract class ContentCliCases extends TestCase
         [$code, , $err] = $this->cli(['content:create', $this->file(ContentKit::createBody(['locale' => 'it', 'slug' => 'altro', 'translationGroupId' => $m[1]]))]);
         self::assertSame(1, $code);
         self::assertStringStartsWith('content.translation.exists: ', $err);
+    }
+
+    #[Test]
+    public function publishAndUnpublishWorkAsTheOperatorAndAreAudited(): void
+    {
+        $id = $this->created();
+
+        [$code, $out] = $this->cli(['content:publish', $id]);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('Published item ' . $id, $out);
+        self::assertStringContainsString('state published', $out);
+
+        [$code, $audit] = $this->cli(['audit:list']);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('"content.item.publish"', $audit);
+        self::assertStringContainsString('"actorKind":"cli"', $audit);
+
+        [$code, $out] = $this->cli(['content:unpublish', $id]);
+        self::assertSame(0, $code);
+        self::assertStringContainsString('Unpublished item ' . $id, $out);
+
+        [$code, , $err] = $this->cli(['content:unpublish', $id]);
+        self::assertSame(1, $code);
+        self::assertStringStartsWith('content.publish.not_published: ', $err);
+    }
+
+    #[Test]
+    public function publishCanNameARevisionAndRefusesAMissingOne(): void
+    {
+        $id = $this->created();
+
+        [$code, , $err] = $this->cli(['content:publish', $id, '--revision=4']);
+        self::assertSame(1, $code);
+        self::assertStringStartsWith('content.publish.invalid_revision: ', $err);
+
+        [$code] = $this->cli(['content:publish', $id, '--revision=1']);
+        self::assertSame(0, $code);
     }
 }

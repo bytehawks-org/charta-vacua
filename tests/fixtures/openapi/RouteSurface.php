@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Fixtures\OpenApi;
 
 use ChartaVacua\Content\ContentModule;
+use ChartaVacua\Database\Audit\AuditSourceRegistry;
+use ChartaVacua\Identity\Authz\PermissionRegistry;
 use ChartaVacua\Identity\IdentityModule;
 use ChartaVacua\Core\CoreModule;
 use ChartaVacua\Http\Route;
@@ -37,6 +39,8 @@ final class RouteSurface
     {
         $registries = new RegistrySet();
         RouteCollector::define($registries);
+        PermissionRegistry::define($registries);
+        AuditSourceRegistry::define($registries);
         $registries->define('cli.commands'); // the fixture module also contributes a command, as in the composition root
         $store = new JsonFileComponentStateStore($stateDir);
         $factory = new Psr17Factory();

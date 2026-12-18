@@ -32,7 +32,7 @@ final class ContentCreateCommand extends ContentCommand
 
     protected function execute(ContentUseCases $useCases, Input $input, Output $output): int
     {
-        $view = $useCases->create->execute($useCases->parser->parseCreate(self::readJson($input, 'file')));
+        $view = $useCases->create->execute(self::operator(), $useCases->parser->parseCreate(self::readJson($input, 'file')));
         $output->message(ContentModule::OWNER, 'content.cli.info.created', [
             'id' => $view->item->id->toString(),
             'revision' => $view->revision->number,

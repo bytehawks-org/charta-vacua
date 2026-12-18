@@ -34,6 +34,32 @@ interface UserRepository
     public function list(int $limit): array;
 
     /**
+     * One page of users ordered by username, for the admin API (keyset paging).
+     *
+     * @param string|null $usernamePrefix lowercase prefix of the username
+     * @param string|null $after only usernames greater than this one
+     *
+     * @return list<User>
+     */
+    public function page(?UserStatus $status, ?string $usernamePrefix, ?string $after, int $limit): array;
+
+    /**
+     * Stores the display name and the email address (null clears it) and sets `updated_at`.
+     *
+     * @throws IdentityException `identity.user.email_taken`
+     *
+     * @return bool false when the user does not exist
+     */
+    public function updateProfile(UserId $id, string $displayName, ?Email $email, \DateTimeImmutable $now): bool;
+
+    /**
+     * Sets the status to active (idempotent).
+     *
+     * @return bool false when the user does not exist
+     */
+    public function enable(UserId $id, \DateTimeImmutable $now): bool;
+
+    /**
      * Stores a new hash and sets `password_changed_at` and `updated_at`.
      *
      * @return bool false when the user does not exist

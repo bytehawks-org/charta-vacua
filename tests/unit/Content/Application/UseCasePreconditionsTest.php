@@ -69,7 +69,7 @@ final class UseCasePreconditionsTest extends TestCase
     {
         $u = ContentKit::useCases(self::untouchable());
         try {
-            $u->create->execute($u->parser->parseCreate(ContentKit::createBody($override)));
+            $u->create->execute(ContentKit::operator(), $u->parser->parseCreate(ContentKit::createBody($override)));
         } catch (ContentException $e) {
             return $e->contentCode;
         }
@@ -92,13 +92,13 @@ final class UseCasePreconditionsTest extends TestCase
         $u = ContentKit::useCases(self::untouchable());
 
         try {
-            $u->list->execute(PageRequest::of(null, PageRequest::encode('not-a-uuid')));
+            $u->list->execute(ContentKit::operator(), PageRequest::of(null, PageRequest::encode('not-a-uuid')));
             self::fail('An error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::PaginationInvalidCursor, $e->contentCode);
         }
         try {
-            $u->listRevisions->execute(\ChartaVacua\Database\Uuid::generate(), PageRequest::of(null, PageRequest::encode('0')));
+            $u->listRevisions->execute(ContentKit::operator(), \ChartaVacua\Database\Uuid::generate(), PageRequest::of(null, PageRequest::encode('0')));
             self::fail('An error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::PaginationInvalidCursor, $e->contentCode);
@@ -110,6 +110,6 @@ final class UseCasePreconditionsTest extends TestCase
     {
         $u = ContentKit::useCases(self::untouchable());
 
-        self::assertSame(['core/article', 'core/page'], array_map(static fn($t): string => $t->id, $u->listTypes->execute()));
+        self::assertSame(['core/article', 'core/page'], array_map(static fn($t): string => $t->id, $u->listTypes->execute(ContentKit::operator())));
     }
 }

@@ -7,6 +7,8 @@ namespace ChartaVacua\Identity\Application;
 use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Audit\AuditActor;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Auth\Principal;
 use ChartaVacua\Identity\Domain\Token\AccessToken;
 use ChartaVacua\Identity\Domain\Token\TokenSecret;
@@ -24,7 +26,7 @@ use ChartaVacua\Kernel\Clock\Clock;
  *
  * Expiry: required; default {@see self::DEFAULT_DAYS} days, at most `identity.token.max_days`. Given as a number
  * of days or as a date, not both. Permissions are checked by format only (`<module>.<resource>.<action>`);
- * the registry and the intersection with the user's permissions belong to the authorization task.
+ * the {@see \ChartaVacua\Identity\Authz\Authorizer} intersects them with the user's current permissions at each check.
  *
  * Errors carry the field name in the context (`field`), never a submitted value.
  */
@@ -40,6 +42,7 @@ final readonly class AccessTokenService
         private RecentAuthentication $recent,
         private Clock $clock,
         private int $maxDays,
+        private AuditRecorder $audit,
     ) {
         if ($maxDays < 1) {
             throw new \InvalidArgumentException('The maximum token lifetime must be positive.');
@@ -62,8 +65,13 @@ final readonly class AccessTokenService
 
         $value = TokenSecret::generate();
         $token = new AccessToken(Uuid::generate(), $actor->userId, $name, TokenSecret::prefix($value), $permissions, $now, $expires, null, null);
-        $this->transactions->run(function (Connection $connection) use ($token, $value): void {
+        $this->transactions->run(function (Connection $connection) use ($token, $value, $actor, $name, $permissions, $expires): void {
             $this->repositories->create($connection)->tokens->insert($token, TokenSecret::hash($value));
+            $this->audit->record($connection, AuditActor::fromPrincipal($actor), 'identity.token.create', 'token', $token->id->toString(), details: [
+                'name' => $name,
+                'permissions' => $permissions,
+                'expiresAt' => $expires->setTimezone(new \DateTimeZone('UTC'))->format('Y-m-d\TH:i:s\Z'),
+            ]);
         });
 
         return new IssuedAccessToken($token, $value);
@@ -99,6 +107,7 @@ final readonly class AccessTokenService
                 throw new IdentityException(IdentityErrorCode::TokenNotFound, 'The token does not exist.');
             }
             $tokens->revoke($id, $now);
+            $this->audit->record($connection, AuditActor::fromPrincipal($actor), 'identity.token.revoke', 'token', $id->toString());
         });
     }
 
@@ -135,6 +144,7 @@ final readonly class AccessTokenService
                 throw new IdentityException(IdentityErrorCode::TokenNotFound, 'The token does not exist.');
             }
             $tokens->revoke($id, $now);
+            $this->audit->record($connection, AuditActor::cli(), 'identity.token.revoke', 'token', $id->toString());
         });
     }
 

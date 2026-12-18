@@ -9,9 +9,10 @@ use ChartaVacua\Http\ClientAddressResolver;
 use ChartaVacua\Http\HttpProblem;
 use ChartaVacua\Identity\Application\ChangePassword;
 use ChartaVacua\Identity\Application\Login;
+use ChartaVacua\Identity\Application\Logout;
+use ChartaVacua\Identity\Application\MfaEnrolmentPolicy;
 use ChartaVacua\Identity\Application\MfaRequirement;
 use ChartaVacua\Identity\Application\RedeemPasswordResetToken;
-use ChartaVacua\Identity\Application\SessionService;
 use ChartaVacua\Identity\Application\ThrottleService;
 use ChartaVacua\Identity\Auth\Principal;
 use ChartaVacua\Identity\Auth\PrincipalAccessor;
@@ -41,12 +42,13 @@ final class AuthApi
         private readonly Login $login,
         private readonly ChangePassword $changePassword,
         private readonly RedeemPasswordResetToken $redeemReset,
-        private readonly SessionService $sessions,
         private readonly ThrottleService $throttle,
         private readonly ClientAddressResolver $addresses,
         private readonly ResponseFactoryInterface $responses,
         private readonly StreamFactoryInterface $streams,
         private readonly MfaRequirement $mfa,
+        private readonly Logout $logout,
+        private readonly ?MfaEnrolmentPolicy $enrolment = null,
     ) {}
 
     /** `POST /auth/login` */
@@ -68,7 +70,7 @@ final class AuthApi
     public function logout(ServerRequestInterface $request): ResponseInterface
     {
         $principal = $this->sessionPrincipal($request);
-        $this->sessions->end(Uuid::parse($principal->credentialId));
+        $this->logout->execute($principal);
 
         return $this->noContent()->withHeader('Set-Cookie', SessionCookie::expire());
     }
@@ -77,7 +79,7 @@ final class AuthApi
     public function logoutAll(ServerRequestInterface $request): ResponseInterface
     {
         $principal = $this->sessionPrincipal($request);
-        $this->sessions->endAll($principal->userId);
+        $this->logout->executeAll($principal);
 
         return $this->noContent()->withHeader('Set-Cookie', SessionCookie::expire());
     }
@@ -96,6 +98,7 @@ final class AuthApi
             'csrfToken' => $principal->csrfToken(),
             'mfaRequired' => !$principal->mfaSatisfied,
             'mfaEnabled' => $this->mfa->isEnabledFor($principal->userId),
+            'mfaEnrolmentRequired' => $this->enrolment?->isEnrolmentRequired($principal) === true,
         ]);
     }
 

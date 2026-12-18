@@ -6,6 +6,7 @@ The milestones toward 1.0 are defined in the [Foundation, section 12](docs/CHART
 
 - M0 Foundation: complete (2026-12-13).
 - M1 Content slice: complete (2026-12-15, declared by the maintainer). Follow-up debt fixed in the first M2 epic.
+- M2 Identity and publishing: complete (2026-12-18). Known gap against the Foundation deliverable: Swagger UI and the served OpenAPI document (`/api/openapi.json`, `/api/docs`, ADR-010, TM-14) are not implemented.
 
 ## MVP criteria
 

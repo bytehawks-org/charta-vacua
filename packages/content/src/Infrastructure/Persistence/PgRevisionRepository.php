@@ -36,11 +36,11 @@ final class PgRevisionRepository implements RevisionRepository
         return (int) ($row['next'] ?? 1);
     }
 
-    public function insert(Uuid $id, Uuid $itemId, int $number, string $title, array $fields, array $document, string $documentHash): Revision
+    public function insert(Uuid $id, Uuid $itemId, int $number, string $title, array $fields, array $document, string $documentHash, ?Uuid $authorId = null): Revision
     {
         $row = $this->connection->fetchOne(
-            'INSERT INTO cv_content_revision (id, item_id, number, title, fields, document, document_hash)
-             VALUES (:id, :item, :number, :title, CAST(:fields AS jsonb), CAST(:document AS jsonb), :hash)
+            'INSERT INTO cv_content_revision (id, item_id, number, title, fields, document, document_hash, author_id)
+             VALUES (:id, :item, :number, :title, CAST(:fields AS jsonb), CAST(:document AS jsonb), :hash, :author)
              RETURNING ' . self::COLUMNS,
             [
                 'id' => $id,
@@ -50,6 +50,7 @@ final class PgRevisionRepository implements RevisionRepository
                 'fields' => $fields === [] ? '{}' : json_encode($fields, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES),
                 'document' => DocumentHasher::canonicalize($document),
                 'hash' => $documentHash,
+                'author' => $authorId,
             ],
         );
         if ($row === null) {

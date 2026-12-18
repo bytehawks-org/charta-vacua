@@ -153,7 +153,7 @@ Precedence follows the general rules above: environment over `config/charta.json
 | `identity.session.absolute_hours` | int, 1 to 720 | `12` | `CHARTA_IDENTITY__SESSION__ABSOLUTE_HOURS` | Session lifetime limit. An idle timeout cannot extend it. |
 | `identity.token.max_days` | int, 1 to 365 | `365` | `CHARTA_IDENTITY__TOKEN__MAX_DAYS` | Longest lifetime of a personal access token. Without an expiry in the request, a token lasts 90 days. |
 | `identity.mfa.issuer` | string, 1 to 64 characters | `Charta Vacua` | `CHARTA_IDENTITY__MFA__ISSUER` | Label that the authenticator app shows. |
-| `identity.mfa.required_roles` | string list | `["admin"]` | `CHARTA_IDENTITY__MFA__REQUIRED_ROLES` | Validated only. Enforcement needs roles and comes with the authorization work (ADR-026). |
+| `identity.mfa.required_roles` | string list | `["admin"]` | `CHARTA_IDENTITY__MFA__REQUIRED_ROLES` | A user with one of these roles must enrol TOTP before other operations answer (403 `identity.mfa.enrolment_required`). Enforced since ADR-026 (E15). |
 | `http.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__ALLOWED_ORIGINS` | Origins accepted in the `Origin` header of unsafe requests, besides the site origin. Set it behind a TLS-terminating proxy, where the application sees `http`. |
 | `http.cors.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__CORS__ALLOWED_ORIGINS` | CORS is off when the list is empty. Wildcards are refused. |
 | `http.trusted_proxies` | string list of IP addresses or CIDR ranges | `[]` | `CHARTA_HTTP__TRUSTED_PROXIES` | Peers whose `X-Forwarded-For` header is read to find the client address. The client address is used for throttling. |
@@ -247,6 +247,8 @@ podman compose run --rm php85 php bin/charta help component:enable
 | `content:create <file.json>` | Creates an item from a JSON file in the API request format. |
 | `content:revise <id> <file.json> --lock-version=<n>` | Adds a revision. `--lock-version` is the expected version (the CLI form of `If-Match`). |
 | `content:delete <id> --lock-version=<n>` | Deletes an item with its revisions. Needs the expected lock version. |
+| `content:publish <id> [--revision=<n>]` | Publishes the current revision, or revision `n`, of an item. The CLI acts as the operator. |
+| `content:unpublish <id>` | Clears the published revision of an item. `409` `content.publish.not_published` when it is not published. |
 | `user:create <username> [--email=<email>] [--display-name=<name>]` | Creates a user. Reads the password from stdin (terminal: echo off). With no password, prints a one-time reset token. Needs `CHARTA_APP__SECRET_KEY`. |
 | `user:list` | Lists up to 1,000 users, ordered by username. |
 | `user:show <username>` | Shows one user. |
@@ -255,9 +257,15 @@ podman compose run --rm php85 php bin/charta help component:enable
 | `user:token:list <username>` | Lists the personal access tokens of a user. |
 | `user:token:revoke <token-id>` | Revokes one personal access token. |
 | `user:mfa:reset <username>` | Removes the TOTP secret and recovery codes of a user, and ends their sessions. Use it after losing `CHARTA_APP__SECRET_KEY`. |
+| `user:role:grant <username> <role>` | Gives a role to a user. Idempotent. |
+| `user:role:revoke <username> <role>` | Takes a role from a user. Idempotent. Refused for the last active `admin` (`identity.role.last_admin`). |
+| `role:list` | Lists the roles and their permissions. |
+| `role:permission:add <role> <permission>` | Grants a permission to a role. Refused for an unknown role or permission. |
+| `role:permission:remove <role> <permission>` | Removes a permission from a role. |
+| `audit:list [--owner] [--actor=<uuid>] [--resource-type] [--resource-id] [--action] [--from] [--to] [--limit] [--cursor]` | Prints audit rows as JSON lines; the last line is `{"nextCursor":...}`. Filters are the same as `GET /api/v1/audit`. |
 | `identity:prune` | Deletes expired sessions, expired or used reset tokens and expired throttle counters. Live rows stay. |
 
-The `content:*` commands (except `content:type:list`), `migrate`, `user:*` and `identity:prune` need the database (see [Configuration keys (M1)](#configuration-keys-m1)). Input files are read with the strict JSON decoder and are limited to 4 MiB. Violation lines of a failed `content:*` call go to stderr. Output is tab-separated and localized through `CHARTA_LOCALE`, as for the other commands.
+The `content:*` commands (except `content:type:list`), `migrate`, `user:*`, `role:*`, `audit:list` and `identity:prune` need the database (see [Configuration keys (M1)](#configuration-keys-m1)). Input files are read with the strict JSON decoder and are limited to 4 MiB. Violation lines of a failed `content:*` call go to stderr. Output is tab-separated and localized through `CHARTA_LOCALE`, as for the other commands.
 
 Options use the long form only: `--name` or `--name=value`. `--` ends the options. Module commands appear only when the kernel boots; a rejected module command is skipped and logged.
 
@@ -291,7 +299,7 @@ Accounts are recovered from the shell, not from the API ([ADR-025](../docs/adr/A
 
 - Lost password of an administrator: run `user:password:reset <username>`, then redeem the printed token with `POST /api/v1/auth/password-reset`. A reset token is valid for one hour.
 - Lost `CHARTA_APP__SECRET_KEY`: sessions and tokens still work, but TOTP secrets cannot be decrypted. Run `user:mfa:reset <username>` for each affected user. Passwords are not affected.
-- A disabled user cannot be enabled again: no command or endpoint does it in M2. `user:show` shows the status.
+- A disabled user is enabled again with `PATCH /api/v1/users/{id}` and `"status": "active"` (`identity.user.manage`). No CLI command does it. `user:show` shows the status.
 
 ### Extensions (M0)
 
@@ -341,6 +349,9 @@ The content module ([ADR-024](docs/adr/ADR-024-content-module-m1.md) section 6) 
 | `GET /api/v1/contents/{id}/revisions` | `content.revision.list` | `200` |
 | `POST /api/v1/contents/{id}/revisions` | `content.revision.create` | `201` with `Location` and `ETag` |
 | `GET /api/v1/contents/{id}/revisions/{number}` | `content.revision.get` | `200` |
+| `POST /api/v1/contents/{id}/publish` | `content.publish` | `200` (needs `If-Match`; optional body `{"revision": n}`) |
+| `POST /api/v1/contents/{id}/unpublish` | `content.unpublish` | `200` (needs `If-Match`) |
+| `GET /api/v1/contents/{id}/preview[?revision=n]` | `content.preview` | `200` with `Cache-Control: private, no-store` |
 
 - **Concurrency.** The `ETag` is the lock version in quotes (a new item has `"0"`). `POST .../revisions` and `DELETE` require `If-Match` with that value (`428` when missing, `412` `content.item.stale` when stale). Responses are `no-store`.
 - **Pagination.** `limit` is 1 to 100 (default 20). `cursor` is opaque. Items are ordered by ID; revisions by number. A `null` next cursor marks the last page. The content type list is not paginated.
@@ -365,8 +376,47 @@ The content module ([ADR-024](docs/adr/ADR-024-content-module-m1.md) section 6) 
 | `GET /api/v1/auth/tokens` | Lists the personal access tokens of the user. |
 | `POST /api/v1/auth/tokens` | Creates a personal access token, shown once. Needs a session that signed in within 10 minutes. |
 | `DELETE /api/v1/auth/tokens/{id}` | Revokes a personal access token of the user. Needs a session that signed in within 10 minutes. |
+| `GET /api/v1/users` | Lists users with keyset paging (`limit` 1 to 200, default 50; opaque `cursor`); filters `status` and `q` (username prefix). Permission `identity.user.read`. |
+| `POST /api/v1/users` | Creates a user and returns `201` with a one-time reset token (`resetToken`, `Cache-Control: no-store`). No password in the request. Permission `identity.user.manage`; `identity.role.manage` too when roles are given. |
+| `GET /api/v1/users/{id}` | Reads one user. Permission `identity.user.read`. An unreadable user answers `404`. |
+| `PATCH /api/v1/users/{id}` | Changes `displayName`, `email` or `status` (`active` or `disabled`). Disabling ends the sessions and revokes the tokens of the user. Permission `identity.user.manage`. |
+| `POST /api/v1/users/{id}/password-reset` | Issues a one-time reset token and ends the sessions of the user (`201`). Permission `identity.user.manage`. |
+| `PUT /api/v1/users/{id}/roles` | Replaces the roles of the user. Permission `identity.role.manage`. |
+| `POST /api/v1/users/{id}/mfa/reset` | Removes the TOTP secret and recovery codes of the user, and ends its sessions. Permission `identity.user.manage`. |
+| `GET /api/v1/users/{id}/tokens` | Lists the personal access tokens of the user. Permission `identity.token.manage`. |
+| `DELETE /api/v1/users/{id}/tokens/{tokenId}` | Revokes one token of the user. Permission `identity.token.manage`. |
+| `GET /api/v1/roles` | Lists the roles and permissions, as message keys (`labelKey`). Permission `identity.user.read`. |
+| `GET /api/v1/audit` | Reads the merged audit log, with cursor paging. Permission `identity.audit.read`. |
 
 Creating and revoking a token need a browser session, not a bearer token: a bearer request gets `403` `identity.auth.reauthentication_required`. A login with TOTP enabled returns `mfaRequired: true`, and the session accepts only the MFA step, logout and the public operations until the code is accepted.
+
+### Roles, permissions and audit
+
+Access is deny by default ([ADR-026](docs/adr/ADR-026-rbac-audit-m2.md)). A permission is a string `<module>.<resource>.<action>`. A role holds an explicit list of permissions; there are no wildcards and no superuser role. A user can hold several roles, and the effective permissions are their union. A permission that no active module declares is never granted. A `_own` permission applies only to resources that the user owns.
+
+The four built-in roles, seeded by the migration `identity 0005_roles`:
+
+| Role | Permissions |
+| --- | --- |
+| `reader` | `content.item.read` |
+| `author` | reader, plus `content.item.create`, `content.item.update_own`, `content.draft.read_own`, `content.item.delete_own` |
+| `editor` | author, plus `content.item.update`, `content.draft.read`, `content.item.delete`, `content.item.publish` |
+| `admin` | editor, plus `identity.user.read`, `identity.user.manage`, `identity.role.manage`, `identity.token.manage`, `identity.audit.read` |
+
+- Built-in roles can be changed with `role:permission:add` and `role:permission:remove`, but not deleted. A new permission from a later module is granted to no role until an administrator grants it.
+- The last active `admin` cannot lose the role or be disabled (`identity.role.last_admin`, `409`).
+- Denied requests get `403` `identity.access.denied`. A resource that the user may not read answers `404`, so that its existence is not revealed.
+- Each change writes an audit row in the table of its owner (`cv_identity_audit`, `cv_content_audit`), in the same transaction as the change. A denial is recorded in its own transaction. Audit rows hold IDs, field names and state changes, never passwords, tokens or content bodies.
+- Audit rows are read with `GET /api/v1/audit` (permission `identity.audit.read`; filters `owner`, `actorId`, `resourceType`, `resourceId`, `action`, `from`, `to`, `limit`, `cursor`) or with `audit:list`. Successful reads are not audited. Audit rows are never updated or deleted by the code. Retention is not implemented yet.
+
+### Publishing and preview
+
+Publishing is per item and per locale ([ADR-027](docs/adr/ADR-027-publishing-preview-m2.md)). An item is `draft` until a revision is published, `published` when the published revision is the current one, and `published_with_changes` when a newer revision exists.
+
+- `POST /api/v1/contents/{id}/publish` sets the published revision to the current one, or to `revision` in the body. It needs `content.item.publish` and draft read. `POST .../unpublish` clears it. Both need `If-Match`.
+- Readers with `content.item.read` see the published revision. Principals with draft read see the current revision.
+- `GET /api/v1/contents/{id}/preview` shows the current revision, or `?revision=n`. It needs draft read and answers with `Cache-Control: private, no-store`. Anonymous preview is not available; shareable preview links come in M4.
+- `delete_own` is refused once an item has been published, also after an unpublish.
 
 ## OpenAPI
 
@@ -388,7 +438,7 @@ The command accepts `--output=<path>` (a relative path is taken from the reposit
 - **Adding a route.** Add the operation to a fragment in the same change as the route. The route coverage test compares the routes in `http.routes` with the documented operations, in both directions, and fails for an undocumented route. Only `charta/core` may set `x-charta-preboot: true`, which marks an operation answered before routing (`/healthz`).
 - **Validation.** The document is checked offline against the official OpenAPI 3.1 schemas bundled in `packages/openapi/resources` (hashes in its `README.md`), using `opis/json-schema`. The tests also compare the committed file byte for byte with a fresh generation and check the observed responses of the core routes.
 
-The document covers the core modules only: `charta/core` (`packages/kernel/openapi/core.json`) and `charta/content` (`packages/content/openapi/content.json`). Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are planned for M2.
+The document covers `charta/core` (`packages/kernel/openapi/core.json`), `charta/content` (`packages/content/openapi/content.json`) and `charta/identity` (`packages/identity/openapi/identity.json`). Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are not implemented yet; see [ROADMAP.md](ROADMAP.md).
 
 ## License
 

@@ -5,6 +5,14 @@
         {
             "name": "auth",
             "description": "Browser sessions, password login, password change, personal access tokens and TOTP multi-factor authentication (ADR-025)."
+        },
+        {
+            "name": "audit",
+            "description": "The audit log of every module, merged and paginated (ADR-026)."
+        },
+        {
+            "name": "users",
+            "description": "Administration of users, role assignments, reset tokens, MFA reset and the access tokens of other users (ADR-025, ADR-026). Every operation needs a permission; the audit log records the changes and the denials."
         }
     ],
     "paths": {
@@ -681,6 +689,728 @@
                     }
                 }
             }
+        },
+        "/api/v1/audit": {
+            "get": {
+                "operationId": "identity.audit.list",
+                "summary": "Read the audit log",
+                "description": "Needs the permission `identity.audit.read` (role `admin`); a caller without it gets 403 and the denial is audited. Returns the entries of every module's audit table merged, newest first (ordered by `occurredAt` and `id`), in pages. An entry names its actor and resource by identifier only: no IP address, no user agent, no secret. A page holds `limit` entries (default 50, at most 200); `nextCursor` is set when another page exists.",
+                "tags": [
+                    "audit"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "owner",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only the audit table of this module ID, for example `charta/identity`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "actorId",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries of this actor ID.",
+                        "schema": {
+                            "type": "string",
+                            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        }
+                    },
+                    {
+                        "name": "resourceType",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries about this resource type.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "resourceId",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries about this resource ID. Needs `resourceType`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "action",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries with this action, for example `identity.auth.login`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "from",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries at or after this instant (RFC 3339 with offset).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "to",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only entries at or before this instant (RFC 3339 with offset).",
+                        "schema": {
+                            "type": "string",
+                            "format": "date-time"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size, 1 to 200 (default 50).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Opaque cursor from `nextCursor` of the previous page.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of audit entries.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AuditList"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users": {
+            "get": {
+                "operationId": "identity.user.list",
+                "summary": "List users",
+                "description": "Needs `identity.user.read` (role `admin`); without it the answer is 403 and the denial is audited. Users are ordered by username, in pages of `limit` (default 50, at most 200); `nextCursor` is set when another page exists. `q` is a username prefix (case-insensitive). No password hash is ever returned.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "status",
+                        "in": "query",
+                        "required": false,
+                        "description": "Only users with this status.",
+                        "schema": {
+                            "type": "string",
+                            "enum": [
+                                "active",
+                                "disabled"
+                            ]
+                        }
+                    },
+                    {
+                        "name": "q",
+                        "in": "query",
+                        "required": false,
+                        "description": "Username prefix, 1 to 64 characters of `a-z0-9._-`.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "limit",
+                        "in": "query",
+                        "required": false,
+                        "description": "Page size, 1 to 200 (default 50).",
+                        "schema": {
+                            "type": "integer",
+                            "minimum": 1,
+                            "maximum": 200
+                        }
+                    },
+                    {
+                        "name": "cursor",
+                        "in": "query",
+                        "required": false,
+                        "description": "Opaque cursor from `nextCursor` of the previous page.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "One page of users.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "identity.user.create",
+                "summary": "Create a user",
+                "description": "Needs `identity.user.manage`, and `identity.role.manage` when `roles` is not empty. The user gets no password: the response holds a one-time reset token (valid for one hour, shown once) that the user redeems with `POST /auth/password-reset`. The change and its audit rows commit together. Responses are `Cache-Control: no-store`.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserCreateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The user was created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserCreated"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}": {
+            "get": {
+                "operationId": "identity.user.get",
+                "summary": "Read a user",
+                "description": "Needs `identity.user.read`. A caller without it gets 404 `identity.user.not_found`, like for an unknown user; the denial is audited. Includes the role keys and `mfaEnabled`; never a hash.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The user.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserDetail"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "patch": {
+                "operationId": "identity.user.update",
+                "summary": "Change a user",
+                "description": "Needs `identity.user.manage`. Members are optional but at least one is required; `email: null` clears the address. `status: disabled` ends the sessions and revokes the access tokens of the user; `status: active` re-enables the account. An administrator cannot disable the own account (422 `identity.user.self_disable`), and the last active administrator cannot be disabled (409 `identity.role.last_admin`). There is no `If-Match`: changes are field-wise and the last write wins.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserUpdateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The changed user.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserDetail"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/password-reset": {
+            "post": {
+                "operationId": "identity.user.password_reset",
+                "summary": "Issue a password reset token",
+                "description": "Needs `identity.user.manage`. Issues a one-time reset token (valid for one hour, shown once) and ends the sessions of the user. A disabled user gives 409 `identity.user.disabled`. The audit row never holds the token.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "The reset token.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/ResetTokenIssued"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/roles": {
+            "put": {
+                "operationId": "identity.user.roles.set",
+                "summary": "Replace the roles of a user",
+                "description": "Needs `identity.role.manage`. The list replaces the roles of the user; an unknown role gives 422 `identity.role.unknown`. The last active user with the role `admin` cannot lose it (409 `identity.role.last_admin`). Roles act on the next request of the user.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/UserRolesRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The user with the new roles.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/UserDetail"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/mfa/reset": {
+            "post": {
+                "operationId": "identity.user.mfa.reset",
+                "summary": "Reset the multi-factor authentication of a user",
+                "description": "Needs `identity.user.manage`. Deletes the TOTP secret and the recovery codes of the user and ends the sessions of the user (like the CLI command `user:mfa:reset`). Succeeds when the user had none.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The multi-factor data of the user is deleted."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/tokens": {
+            "get": {
+                "operationId": "identity.user.token.list",
+                "summary": "List the access tokens of a user",
+                "description": "Needs `identity.token.manage`. A caller without it gets 404 `identity.user.not_found`; the denial is audited. Returns every token of the user, revoked ones included. The token string and its hash are never returned.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tokens.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/AdminTokenList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/users/{id}/tokens/{tokenId}": {
+            "delete": {
+                "operationId": "identity.user.token.revoke",
+                "summary": "Revoke an access token of a user",
+                "description": "Needs `identity.token.manage`. A token that does not belong to the user gives 404 `identity.token.not_found`. Revoking a revoked token succeeds.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "User ID (UUID). A value that is not a UUID is an unknown user.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    {
+                        "name": "tokenId",
+                        "in": "path",
+                        "required": true,
+                        "description": "Token ID (UUID).",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The token is revoked."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/roles": {
+            "get": {
+                "operationId": "identity.role.list",
+                "summary": "List the roles",
+                "description": "Needs `identity.user.read` (the roles list is no secret and a role picker needs it). Returns each role with its permissions. `labelKey` members are message keys of the catalogs; a permission that no active module declares has `active: false` and a null label key.",
+                "tags": [
+                    "users"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    },
+                    {
+                        "bearerToken": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The roles.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RoleList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
         }
     },
     "components": {
@@ -763,6 +1493,10 @@
                     "mfaEnabled": {
                         "type": "boolean",
                         "description": "True when the user has a confirmed TOTP enrolment. Present when `authenticated` is true."
+                    },
+                    "mfaEnrolmentRequired": {
+                        "type": "boolean",
+                        "description": "True when the user holds a role of `identity.mfa.required_roles` and has no confirmed TOTP enrolment: every operation except enrolment, session query, logout and password change answers 403 `identity.mfa.enrolment_required`. Present when `authenticated` is true."
                     }
                 }
             },
@@ -1017,6 +1751,455 @@
                             "type": "string"
                         },
                         "description": "Ten one-time codes, `xxxxx-xxxxx`. Shown once."
+                    }
+                }
+            },
+            "AuditEntry": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "owner",
+                    "occurredAt",
+                    "actorId",
+                    "actorKind",
+                    "action",
+                    "resourceType",
+                    "resourceId",
+                    "outcome",
+                    "correlationId",
+                    "details"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string",
+                        "description": "UUIDv7 of the entry."
+                    },
+                    "owner": {
+                        "type": "string",
+                        "description": "Module ID that owns the audit table."
+                    },
+                    "occurredAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "actorId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "User ID of the actor; null for the operator (cli) and the system."
+                    },
+                    "actorKind": {
+                        "type": "string",
+                        "enum": [
+                            "user",
+                            "token",
+                            "cli",
+                            "system"
+                        ]
+                    },
+                    "action": {
+                        "type": "string",
+                        "description": "A permission or an event name, for example `identity.auth.login`."
+                    },
+                    "resourceType": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "resourceId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "outcome": {
+                        "type": "string",
+                        "enum": [
+                            "success",
+                            "denied",
+                            "failure"
+                        ]
+                    },
+                    "correlationId": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Correlation ID of the request that caused the entry; null for a CLI action."
+                    },
+                    "details": {
+                        "type": "object",
+                        "description": "Small flat map of identifiers and settings. Never a secret.",
+                        "additionalProperties": true
+                    }
+                }
+            },
+            "AuditList": {
+                "type": "object",
+                "required": [
+                    "items",
+                    "nextCursor"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AuditEntry"
+                        }
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "description": "Cursor of the next page; null on the last page."
+                    }
+                }
+            },
+            "UserDetail": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "username",
+                    "email",
+                    "displayName",
+                    "status",
+                    "roles",
+                    "mfaEnabled",
+                    "hasPassword",
+                    "createdAt",
+                    "updatedAt",
+                    "lastLoginAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "displayName": {
+                        "type": "string"
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "disabled"
+                        ]
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "mfaEnabled": {
+                        "type": [
+                            "boolean",
+                            "null"
+                        ],
+                        "description": "True when a TOTP enrolment is confirmed. Null in a list."
+                    },
+                    "hasPassword": {
+                        "type": "boolean"
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "updatedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastLoginAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "UserList": {
+                "type": "object",
+                "required": [
+                    "items",
+                    "nextCursor"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/UserDetail"
+                        }
+                    },
+                    "nextCursor": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    }
+                }
+            },
+            "UserCreateRequest": {
+                "type": "object",
+                "required": [
+                    "username"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "username": {
+                        "type": "string",
+                        "pattern": "^[a-zA-Z0-9._-]{3,64}$",
+                        "description": "3 to 64 characters of `a-z0-9._-`; stored lowercase."
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "displayName": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "maxLength": 200
+                    },
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Role keys. Needs `identity.role.manage`."
+                    }
+                }
+            },
+            "UserCreated": {
+                "type": "object",
+                "required": [
+                    "user",
+                    "resetToken",
+                    "resetTokenExpiresAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "user": {
+                        "$ref": "#/components/schemas/UserDetail"
+                    },
+                    "resetToken": {
+                        "type": "string",
+                        "description": "One-time reset token, shown once."
+                    },
+                    "resetTokenExpiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "UserUpdateRequest": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                    "displayName": {
+                        "type": "string",
+                        "maxLength": 200
+                    },
+                    "email": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "status": {
+                        "type": "string",
+                        "enum": [
+                            "active",
+                            "disabled"
+                        ]
+                    }
+                }
+            },
+            "ResetTokenIssued": {
+                "type": "object",
+                "required": [
+                    "resetToken",
+                    "resetTokenExpiresAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "resetToken": {
+                        "type": "string",
+                        "description": "One-time reset token, shown once."
+                    },
+                    "resetTokenExpiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    }
+                }
+            },
+            "UserRolesRequest": {
+                "type": "object",
+                "required": [
+                    "roles"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "roles": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "AdminToken": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "prefix",
+                    "permissions",
+                    "createdAt",
+                    "expiresAt",
+                    "lastUsedAt",
+                    "revokedAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "prefix": {
+                        "type": "string"
+                    },
+                    "permissions": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "revokedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "AdminTokenList": {
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/AdminToken"
+                        }
+                    }
+                }
+            },
+            "RolePermission": {
+                "type": "object",
+                "required": [
+                    "permission",
+                    "labelKey",
+                    "active"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "permission": {
+                        "type": "string"
+                    },
+                    "labelKey": {
+                        "type": [
+                            "string",
+                            "null"
+                        ]
+                    },
+                    "active": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "Role": {
+                "type": "object",
+                "required": [
+                    "key",
+                    "labelKey",
+                    "builtin",
+                    "permissions"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "key": {
+                        "type": "string"
+                    },
+                    "labelKey": {
+                        "type": "string"
+                    },
+                    "builtin": {
+                        "type": "boolean"
+                    },
+                    "permissions": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/RolePermission"
+                        }
+                    }
+                }
+            },
+            "RoleList": {
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/Role"
+                        }
                     }
                 }
             }

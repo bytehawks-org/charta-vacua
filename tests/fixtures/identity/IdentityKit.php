@@ -8,6 +8,7 @@ use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\PdoConnection;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Identity\Application\CreateUser;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Application\CredentialRevoker;
 use ChartaVacua\Identity\Application\DisableUser;
 use ChartaVacua\Identity\Application\GetUser;
@@ -35,6 +36,12 @@ final class IdentityKit
         return new PasswordHasher(64, 1, 1);
     }
 
+    /** The audit recorder of the identity tests: no request, so no correlation ID. */
+    public static function audit(TransactionManager $transactions, Clock $clock): AuditRecorder
+    {
+        return new AuditRecorder($transactions, $clock, static fn(): ?string => null);
+    }
+
     public static function useCases(PdoConnection $connection, Clock $clock, ?CredentialRevoker $revoker = null): IdentityUseCases
     {
         $revoker ??= new NoopCredentialRevoker();
@@ -42,13 +49,14 @@ final class IdentityKit
         $repositories = new PgRepositoryFactory();
         $policy = new PasswordPolicy();
         $hasher = self::hasher();
+        $audit = self::audit($transactions, $clock);
 
         return new IdentityUseCases(
-            new CreateUser($transactions, $repositories, $policy, $hasher, $clock),
-            new SetPassword($transactions, $repositories, $policy, $hasher, $revoker, $clock),
-            new DisableUser($transactions, $repositories, $revoker, $clock),
-            new IssuePasswordResetToken($transactions, $repositories, $clock),
-            new RedeemPasswordResetToken($transactions, $repositories, $policy, $hasher, $revoker, $clock),
+            new CreateUser($transactions, $repositories, $policy, $hasher, $clock, $audit),
+            new SetPassword($transactions, $repositories, $policy, $hasher, $revoker, $clock, $audit),
+            new DisableUser($transactions, $repositories, $revoker, $clock, $audit),
+            new IssuePasswordResetToken($transactions, $repositories, $clock, $audit),
+            new RedeemPasswordResetToken($transactions, $repositories, $policy, $hasher, $revoker, $clock, $audit),
             new GetUser($transactions, $repositories),
             new ListUsers($transactions, $repositories),
         );

@@ -125,7 +125,7 @@ abstract class ContentUseCaseCases extends TestCase
     {
         $u = self::useCases();
 
-        return $u->create->execute($u->parser->parseCreate($body));
+        return $u->create->execute(ContentKit::operator(), $u->parser->parseCreate($body));
     }
 
     // ---------------------------------------------------------------- create
@@ -143,7 +143,7 @@ abstract class ContentUseCaseCases extends TestCase
         self::assertTrue($view->item->currentRevisionId?->equals($view->revision->id));
         self::assertSame("Caf\u{00E9}", ContentKit::at($view->revision->document, 'blocks', 0, 'text', 0, 't'), 'The text is stored in NFC.');
         self::assertSame(DocumentHasher::hash($view->revision->document), $view->revision->documentHash);
-        $read = self::useCases()->get->execute($view->item->id);
+        $read = self::useCases()->get->execute(ContentKit::operator(), $view->item->id);
         self::assertSame($view->revision->documentHash, $read->revision->documentHash);
     }
 
@@ -207,7 +207,7 @@ abstract class ContentUseCaseCases extends TestCase
         $document['blocks'][] = ['id' => Uuid::generate()->toString(), 'type' => 'acme/widget', 'v' => 3, 'attrs' => ['size' => 'xl', 'tags' => ['a', 'b']], 'payload' => ['x' => 1]];
 
         $view = self::create(ContentKit::createBody(['document' => $document]));
-        $read = self::useCases()->get->execute($view->item->id);
+        $read = self::useCases()->get->execute(ContentKit::operator(), $view->item->id);
 
         // jsonb does not keep the key order, so compare the canonical forms.
         self::assertSame(CanonicalJson::encode($document['blocks'][1]), CanonicalJson::encode(ContentKit::at($read->revision->document, 'blocks', 1)));
@@ -282,15 +282,15 @@ abstract class ContentUseCaseCases extends TestCase
         $first = self::create(ContentKit::createBody());
         $u = self::useCases();
 
-        $second = $u->revise->execute($first->item->id, 0, $u->parser->parseRevision(['title' => 'Second', 'document' => ContentKit::document('two')]));
-        $third = $u->revise->execute($first->item->id, 1, $u->parser->parseRevision(['title' => 'Third', 'fields' => ['summary' => 's'], 'document' => ContentKit::document('three')]));
+        $second = $u->revise->execute(ContentKit::operator(), $first->item->id, 0, $u->parser->parseRevision(['title' => 'Second', 'document' => ContentKit::document('two')]));
+        $third = $u->revise->execute(ContentKit::operator(), $first->item->id, 1, $u->parser->parseRevision(['title' => 'Third', 'fields' => ['summary' => 's'], 'document' => ContentKit::document('three')]));
 
         self::assertSame([2, 3], [$second->revision->number, $third->revision->number]);
         self::assertSame([1, 2], [$second->item->lockVersion, $third->item->lockVersion]);
-        $current = $u->get->execute($first->item->id);
+        $current = $u->get->execute(ContentKit::operator(), $first->item->id);
         self::assertSame('Third', $current->revision->title);
         self::assertSame(['summary' => 's'], $current->revision->fields);
-        $old = $u->getRevision->execute($first->item->id, 1);
+        $old = $u->getRevision->execute(ContentKit::operator(), $first->item->id, 1);
         self::assertSame($first->revision->documentHash, $old->documentHash, 'An earlier revision is unchanged.');
         self::assertSame('A title', $old->title);
         self::assertSame(3, self::rows('cv_content_revision'));
@@ -306,7 +306,7 @@ abstract class ContentUseCaseCases extends TestCase
         $codes = [];
         foreach ([[$first->item->id, 7], [Uuid::generate(), 0]] as [$id, $version]) {
             try {
-                $u->revise->execute($id, $version, $body);
+                $u->revise->execute(ContentKit::operator(), $id, $version, $body);
             } catch (ContentException $e) {
                 $codes[] = $e->contentCode;
             }
@@ -323,12 +323,12 @@ abstract class ContentUseCaseCases extends TestCase
         $u = self::useCases();
 
         try {
-            $u->revise->execute($first->item->id, 0, $u->parser->parseRevision(['title' => 'X', 'fields' => ['summary' => str_repeat('x', 501)], 'document' => ContentKit::document()]));
+            $u->revise->execute(ContentKit::operator(), $first->item->id, 0, $u->parser->parseRevision(['title' => 'X', 'fields' => ['summary' => str_repeat('x', 501)], 'document' => ContentKit::document()]));
             self::fail('A validation failure was expected.');
         } catch (ValidationFailedException) {
         }
 
-        $read = $u->get->execute($first->item->id);
+        $read = $u->get->execute(ContentKit::operator(), $first->item->id);
         self::assertSame(0, $read->item->lockVersion);
         self::assertSame(1, $read->revision->number);
     }
@@ -340,13 +340,13 @@ abstract class ContentUseCaseCases extends TestCase
         $u = self::useCases(types: new ContentTypeRegistry());
 
         try {
-            $u->revise->execute($first->item->id, 0, $u->parser->parseRevision(['title' => 'X', 'document' => ContentKit::document()]));
+            $u->revise->execute(ContentKit::operator(), $first->item->id, 0, $u->parser->parseRevision(['title' => 'X', 'document' => ContentKit::document()]));
             self::fail('An error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::TypeUnknown, $e->contentCode);
         }
         // The content is kept and still readable.
-        self::assertSame('core/article', $u->get->execute($first->item->id)->item->type);
+        self::assertSame('core/article', $u->get->execute(ContentKit::operator(), $first->item->id)->item->type);
     }
 
     #[Test]
@@ -391,7 +391,7 @@ abstract class ContentUseCaseCases extends TestCase
 
         self::assertSame('content.item.stale', $line, 'The second writer waits for the row lock and then finds the version changed.');
         self::assertSame(2, self::rows('cv_content_revision'));
-        $read = self::useCases()->get->execute($id);
+        $read = self::useCases()->get->execute(ContentKit::operator(), $id);
         self::assertSame(1, $read->item->lockVersion);
     }
 
@@ -414,11 +414,11 @@ abstract class ContentUseCaseCases extends TestCase
         $recording = new RecordingConnection(self::db()->connection());
         $u = self::useCases($recording);
 
-        $view = $u->create->execute($u->parser->parseCreate(ContentKit::createBody()));
-        $u->revise->execute($view->item->id, 0, $u->parser->parseRevision(['title' => 'Two', 'document' => ContentKit::document('two')]));
-        $u->get->execute($view->item->id);
-        $u->listRevisions->execute($view->item->id, PageRequest::of(null, null));
-        $u->delete->execute($view->item->id, 1);
+        $view = $u->create->execute(ContentKit::operator(), $u->parser->parseCreate(ContentKit::createBody()));
+        $u->revise->execute(ContentKit::operator(), $view->item->id, 0, $u->parser->parseRevision(['title' => 'Two', 'document' => ContentKit::document('two')]));
+        $u->get->execute(ContentKit::operator(), $view->item->id);
+        $u->listRevisions->execute(ContentKit::operator(), $view->item->id, PageRequest::of(null, null));
+        $u->delete->execute(ContentKit::operator(), $view->item->id, 1);
 
         self::assertNotSame([], $recording->statements);
         foreach ($recording->statements as $sql) {
@@ -433,7 +433,7 @@ abstract class ContentUseCaseCases extends TestCase
     {
         $this->expectException(ContentException::class);
         $this->expectExceptionMessage('does not exist');
-        self::useCases()->get->execute(Uuid::generate());
+        self::useCases()->get->execute(ContentKit::operator(), Uuid::generate());
     }
 
     #[Test]
@@ -450,9 +450,9 @@ abstract class ContentUseCaseCases extends TestCase
         $cursor = null;
         $pages = 0;
         do {
-            $page = $u->list->execute(PageRequest::of(2, $cursor));
+            $page = $u->list->execute(ContentKit::operator(), PageRequest::of(2, $cursor));
             foreach ($page->items as $item) {
-                $seen[] = $item->id->toString();
+                $seen[] = $item->item->id->toString();
             }
             $cursor = $page->nextCursor;
             ++$pages;
@@ -470,10 +470,10 @@ abstract class ContentUseCaseCases extends TestCase
         self::create(ContentKit::createBody());
         $u = self::useCases();
 
-        self::assertCount(2, $u->list->execute(PageRequest::of(null, null), type: 'core/page')->items);
-        self::assertCount(1, $u->list->execute(PageRequest::of(null, null), locale: 'it')->items);
-        self::assertCount(2, $u->list->execute(PageRequest::of(null, null), translationGroupId: $en->item->translationGroupId)->items);
-        self::assertSame([], $u->list->execute(PageRequest::of(null, null), type: 'core/page', locale: 'it', translationGroupId: Uuid::generate())->items);
+        self::assertCount(2, $u->list->execute(ContentKit::operator(), PageRequest::of(null, null), type: 'core/page')->items);
+        self::assertCount(1, $u->list->execute(ContentKit::operator(), PageRequest::of(null, null), locale: 'it')->items);
+        self::assertCount(2, $u->list->execute(ContentKit::operator(), PageRequest::of(null, null), translationGroupId: $en->item->translationGroupId)->items);
+        self::assertSame([], $u->list->execute(ContentKit::operator(), PageRequest::of(null, null), type: 'core/page', locale: 'it', translationGroupId: Uuid::generate())->items);
     }
 
     #[Test]
@@ -483,7 +483,7 @@ abstract class ContentUseCaseCases extends TestCase
         $codes = [];
         foreach ([[0, null], [101, null], [null, '!!'], [null, 'bm90LWEtdXVpZA']] as [$limit, $cursor]) {
             try {
-                $u->list->execute(PageRequest::of($limit, $cursor));
+                $u->list->execute(ContentKit::operator(), PageRequest::of($limit, $cursor));
                 $codes[] = 'none';
             } catch (ContentException $e) {
                 $codes[] = $e->contentCode->value;
@@ -499,27 +499,27 @@ abstract class ContentUseCaseCases extends TestCase
         $first = self::create(ContentKit::createBody());
         $u = self::useCases();
         for ($i = 0; $i < 3; ++$i) {
-            $u->revise->execute($first->item->id, $i, $u->parser->parseRevision(['title' => 'R' . $i, 'document' => ContentKit::document()]));
+            $u->revise->execute(ContentKit::operator(), $first->item->id, $i, $u->parser->parseRevision(['title' => 'R' . $i, 'document' => ContentKit::document()]));
         }
 
-        $page1 = $u->listRevisions->execute($first->item->id, PageRequest::of(3, null));
+        $page1 = $u->listRevisions->execute(ContentKit::operator(), $first->item->id, PageRequest::of(3, null));
         self::assertSame([1, 2, 3], array_map(static fn($s): int => $s->number, $page1->items));
         self::assertNotNull($page1->nextCursor);
-        $page2 = $u->listRevisions->execute($first->item->id, PageRequest::of(3, $page1->nextCursor));
+        $page2 = $u->listRevisions->execute(ContentKit::operator(), $first->item->id, PageRequest::of(3, $page1->nextCursor));
         self::assertSame([4], array_map(static fn($s): int => $s->number, $page2->items));
         self::assertNull($page2->nextCursor);
 
-        self::assertSame('R1', $u->getRevision->execute($first->item->id, 3)->title);
+        self::assertSame('R1', $u->getRevision->execute(ContentKit::operator(), $first->item->id, 3)->title);
         foreach ([[Uuid::generate(), 1, ContentErrorCode::ItemNotFound], [$first->item->id, 99, ContentErrorCode::RevisionNotFound]] as [$id, $number, $code]) {
             try {
-                $u->getRevision->execute($id, $number);
+                $u->getRevision->execute(ContentKit::operator(), $id, $number);
                 self::fail('An error was expected.');
             } catch (ContentException $e) {
                 self::assertSame($code, $e->contentCode);
             }
         }
         try {
-            $u->listRevisions->execute(Uuid::generate(), PageRequest::of(null, null));
+            $u->listRevisions->execute(ContentKit::operator(), Uuid::generate(), PageRequest::of(null, null));
             self::fail('An error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::ItemNotFound, $e->contentCode);
@@ -533,23 +533,23 @@ abstract class ContentUseCaseCases extends TestCase
     {
         $first = self::create(ContentKit::createBody());
         $u = self::useCases();
-        $u->revise->execute($first->item->id, 0, $u->parser->parseRevision(['title' => 'Two', 'document' => ContentKit::document()]));
+        $u->revise->execute(ContentKit::operator(), $first->item->id, 0, $u->parser->parseRevision(['title' => 'Two', 'document' => ContentKit::document()]));
 
         try {
-            $u->delete->execute($first->item->id, 0);
+            $u->delete->execute(ContentKit::operator(), $first->item->id, 0);
             self::fail('A stale error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::ItemStale, $e->contentCode);
         }
         self::assertSame(2, self::rows('cv_content_revision'));
 
-        $u->delete->execute($first->item->id, 1);
+        $u->delete->execute(ContentKit::operator(), $first->item->id, 1);
 
         self::assertSame(0, self::rows('cv_content_item'));
         self::assertSame(0, self::rows('cv_content_revision'));
         self::assertSame(0, self::rows('cv_content_translation_group'));
         try {
-            $u->delete->execute($first->item->id, 1);
+            $u->delete->execute(ContentKit::operator(), $first->item->id, 1);
             self::fail('A not-found error was expected.');
         } catch (ContentException $e) {
             self::assertSame(ContentErrorCode::ItemNotFound, $e->contentCode);
@@ -559,7 +559,7 @@ abstract class ContentUseCaseCases extends TestCase
     #[Test]
     public function listContentTypesNeedsNoDatabaseRows(): void
     {
-        $ids = array_map(static fn($t): string => $t->id, self::useCases()->listTypes->execute());
+        $ids = array_map(static fn($t): string => $t->id, self::useCases()->listTypes->execute(ContentKit::operator()));
 
         self::assertSame(['core/article', 'core/page'], $ids);
     }

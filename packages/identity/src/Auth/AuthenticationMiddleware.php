@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Identity\Auth;
 
 use ChartaVacua\Http\HttpProblem;
+use ChartaVacua\Identity\Application\MfaEnrolmentPolicy;
 use ChartaVacua\Http\OriginPolicy;
 use ChartaVacua\Http\RequestContext;
 use ChartaVacua\Http\RequestContextHolder;
@@ -34,6 +35,9 @@ use Psr\Http\Server\RequestHandlerInterface;
  *     a missing or wrong value gives 403 `identity.csrf.failed`. A public operation has no session to bind: for
  *     it the `Origin` header is checked only when it is present, and a missing `Origin` is allowed (non-browser clients, such as the CLI or curl).
  *
+ *  4b. A user who holds a role of `identity.mfa.required_roles` and has no confirmed TOTP reaches only
+ *     {@see PublicOperations::MFA_ENROLMENT} (and the anonymous operations): else 403 `identity.mfa.enrolment_required`.
+ *
  * `Authorization: Bearer` is handled by the {@see TokenAuthenticator}; a token principal gets no CSRF check (it is not a cookie credential).
  */
 final class AuthenticationMiddleware implements MiddlewareInterface
@@ -47,6 +51,7 @@ final class AuthenticationMiddleware implements MiddlewareInterface
         private readonly Authenticator $authenticator,
         private readonly OriginPolicy $origins,
         private readonly ?RequestContextHolder $holder = null,
+        private readonly ?MfaEnrolmentPolicy $enrolment = null,
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -77,6 +82,9 @@ final class AuthenticationMiddleware implements MiddlewareInterface
         $request = $this->withPrincipal($request, $principal);
         if (!$principal->mfaSatisfied && !PublicOperations::isAllowedWhileMfaPending($method, $path)) {
             throw new HttpProblem(403, IdentityErrorCode::AuthMfaRequired, 'A second factor is required.');
+        }
+        if ($this->enrolment?->isEnrolmentRequired($principal) === true && !PublicOperations::isAllowedWhileMfaEnrolmentRequired($method, $path)) {
+            throw new HttpProblem(403, IdentityErrorCode::MfaEnrolmentRequired, 'A second factor must be enrolled first.');
         }
         if ($principal->isSession() && in_array($method, self::UNSAFE_METHODS, true)) {
             if ($anonymousAllowed) {

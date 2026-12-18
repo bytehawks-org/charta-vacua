@@ -7,6 +7,7 @@ namespace ChartaVacua\Identity\Application;
 use ChartaVacua\Identity\Domain\Mfa\RecoveryCodeRepository;
 use ChartaVacua\Identity\Domain\Mfa\TotpRepository;
 use ChartaVacua\Identity\Domain\Reset\PasswordResetRepository;
+use ChartaVacua\Identity\Domain\Role\RoleRepository;
 use ChartaVacua\Identity\Domain\Session\SessionRepository;
 use ChartaVacua\Identity\Domain\Throttle\ThrottleRepository;
 use ChartaVacua\Identity\Domain\Token\AccessTokenRepository;
@@ -25,5 +26,6 @@ final readonly class IdentityRepositories
         public AccessTokenRepository $tokens,
         public TotpRepository $totp,
         public RecoveryCodeRepository $recoveryCodes,
+        public RoleRepository $roles,
     ) {}
 }

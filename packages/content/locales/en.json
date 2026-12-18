@@ -58,6 +58,22 @@
     "content.content.error.type_unreadable": "A content type file cannot be read.",
     "content.type.label.article": "Article",
     "content.type.label.page": "Page",
-    "content.content.error.validation_failed": "The content is not valid."
+    "content.content.error.validation_failed": "The content is not valid.",
+    "content.cli.info.published": "Published item {id} (state {state}, lock version {lock}).",
+    "content.cli.info.unpublished": "Unpublished item {id} (state {state}, lock version {lock}).",
+    "content.cli.label.publish_summary": "Publish the current revision of a content item, or the one given with --revision.",
+    "content.cli.label.unpublish_summary": "Unpublish a content item (it becomes a draft again).",
+    "content.cli.label.opt_revision": "Revision number to publish (default: the current revision).",
+    "content.permission.label.item_read": "Read published content",
+    "content.permission.label.draft_read": "Read drafts and revisions of all content",
+    "content.permission.label.draft_read_own": "Read drafts and revisions of own content",
+    "content.permission.label.item_create": "Create content",
+    "content.permission.label.item_update": "Edit all content",
+    "content.permission.label.item_update_own": "Edit own content",
+    "content.permission.label.item_delete": "Delete all content",
+    "content.permission.label.item_delete_own": "Delete own content that was never published",
+    "content.permission.label.item_publish": "Publish and unpublish content",
+    "content.content.error.publish_invalid_revision": "The revision does not exist for this content item.",
+    "content.content.error.publish_not_published": "The content item is not published."
   }
 }

@@ -82,7 +82,7 @@ abstract class IdentityTokenCases extends TestCase
 
     private function service(int $maxDays = 365): AccessTokenService
     {
-        return new AccessTokenService(new TransactionManager(self::connection()), new PgRepositoryFactory(), new RecentAuthentication($this->clock), $this->clock, $maxDays);
+        return new AccessTokenService(new TransactionManager(self::connection()), new PgRepositoryFactory(), new RecentAuthentication($this->clock), $this->clock, $maxDays, IdentityKit::audit(new TransactionManager(self::connection()), $this->clock));
     }
 
     private function useCases(): IdentityUseCases

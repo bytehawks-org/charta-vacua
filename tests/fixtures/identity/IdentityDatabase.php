@@ -55,6 +55,7 @@ final class IdentityDatabase
     public function clear(): void
     {
         $c = $this->connection();
+        $c->execute('DELETE FROM cv_identity_audit');
         $c->execute('DELETE FROM cv_identity_throttle');
         $c->execute('DELETE FROM cv_identity_password_reset');
         // Sessions go with their user (cascade).

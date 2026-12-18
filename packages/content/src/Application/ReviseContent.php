@@ -8,12 +8,17 @@ use ChartaVacua\Content\ContentErrorCode;
 use ChartaVacua\Content\ContentException;
 use ChartaVacua\Content\Domain\Type\ContentTypeRegistry;
 use ChartaVacua\Database\Connection;
-use ChartaVacua\Database\DatabaseException;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Auth\Principal;
+use ChartaVacua\Identity\Authz\AccessDenied;
 
 /**
  * Saves a new revision of an item (ADR-024 section 6, `POST /contents/{id}/revisions`).
+ *
+ * The principal needs `content.item.update` (or `content.item.update_own` on an own item); an item it cannot read is
+ * `content.item.not_found`. The principal becomes the author of the revision (NULL for the operator) and the change is
+ * audited as `content.item.revise` in the same transaction.
  *
  * The caller passes the `lock_version` it read. The item row is updated first
  * with a guard on that version, which locks the row: of two writers with the
@@ -29,18 +34,20 @@ final class ReviseContent
         private readonly ContentRepositoryFactory $repositories,
         private readonly ContentTypeRegistry $types,
         private readonly ContentPayloadValidator $validator,
+        private readonly ContentAccess $access,
+        private readonly ContentAudit $audit,
     ) {}
 
     /**
+     * @throws AccessDenied
      * @throws ContentException `content.item.not_found`, `content.item.stale`, `content.type.unknown` (the type of the item is no longer defined)
-     * @throws ValidationFailedException the fields or the document are not valid
-     * @throws DatabaseException
      */
-    public function execute(Uuid $id, int $expectedLockVersion, NewRevision $request): ContentView
+    public function execute(Principal $actor, Uuid $id, int $expectedLockVersion, NewRevision $request): ContentView
     {
-        return $this->transactions->run(function (Connection $connection) use ($id, $expectedLockVersion, $request): ContentView {
+        return $this->access->guard($actor, $id, fn(): ContentView => $this->transactions->run(function (Connection $connection) use ($actor, $id, $expectedLockVersion, $request): ContentView {
             $repos = $this->repositories->create($connection);
             $current = $repos->items->find($id) ?? throw new ContentException(ContentErrorCode::ItemNotFound, 'The content item does not exist.');
+            $this->access->authorizeOn($actor, ContentAccess::ITEM_UPDATE, $current);
             if ($current->lockVersion !== $expectedLockVersion) {
                 throw new ContentException(ContentErrorCode::ItemStale, 'The content item has another lock version.');
             }
@@ -55,10 +62,11 @@ final class ReviseContent
                 throw self::lostRace($repos, $id);
             }
             $number = $repos->revisions->nextNumber($id);
-            $revision = $repos->revisions->insert($revisionId, $id, $number, $request->title, $payload->fields, $payload->document, $payload->documentHash);
+            $revision = $repos->revisions->insert($revisionId, $id, $number, $request->title, $payload->fields, $payload->document, $payload->documentHash, ContentAccess::userUuid($actor));
+            $this->audit->record($connection, $actor, 'content.item.revise', $id->toString(), ['revision' => $number]);
 
             return new ContentView($item, $revision);
-        });
+        }));
     }
 
     private static function lostRace(ContentRepositories $repos, Uuid $id): ContentException

@@ -54,6 +54,17 @@ enum IdentityErrorCode: string implements ErrorCode
     case TokenInvalidName = 'identity.token.invalid_name';
     case TokenInvalidExpiry = 'identity.token.invalid_expiry';
     case TokenInvalidPermission = 'identity.token.invalid_permission';
+    case MfaEnrolmentRequired = 'identity.mfa.enrolment_required';
+    case AccessDenied = 'identity.access.denied';
+    case RoleNotFound = 'identity.role.not_found';
+    case RoleInvalidPermission = 'identity.role.invalid_permission';
+    case RoleUnknown = 'identity.role.unknown';
+    case RoleLastAdmin = 'identity.role.last_admin';
+    case UserSelfDisable = 'identity.user.self_disable';
+    case UserInvalidFilter = 'identity.user.invalid_filter';
+    case AuditInvalidCursor = 'identity.audit.invalid_cursor';
+    case AuditInvalidLimit = 'identity.audit.invalid_limit';
+    case AuditInvalidFilter = 'identity.audit.invalid_filter';
     case SessionExpired = 'identity.session.expired';
     case CsrfFailed = 'identity.csrf.failed';
     case ValidationFailed = 'identity.validation.failed';

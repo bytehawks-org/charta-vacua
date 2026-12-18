@@ -7,6 +7,8 @@ namespace ChartaVacua\Identity\Application;
 use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\TransactionManager;
 use ChartaVacua\Database\Uuid;
+use ChartaVacua\Identity\Audit\AuditActor;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Domain\Password\PasswordHasher;
 use ChartaVacua\Identity\Domain\Password\PasswordPolicy;
 use ChartaVacua\Identity\Domain\Session\SessionState;
@@ -45,6 +47,7 @@ final readonly class Login
         private ThrottleService $throttle,
         private SessionService $sessions,
         private Clock $clock,
+        private AuditRecorder $audit,
     ) {}
 
     /**
@@ -85,6 +88,10 @@ final readonly class Login
         if (!$verified) {
             $this->throttle->recordFailure(ThrottleScope::Account, $accountKey);
             $this->throttle->recordFailure(ThrottleScope::Address, $address);
+            if ($user !== null) {
+                // A failure for an existing account is audited with that account as actor. An unknown name is not: it has no actor.
+                $this->audit->failed(AuditActor::user($user->id), 'identity.auth.login', 'user', $user->id->toString());
+            }
 
             throw new IdentityException(IdentityErrorCode::AuthInvalidCredentials, 'The credentials are not valid.');
         }
@@ -95,6 +102,8 @@ final readonly class Login
             $this->repositories->create($connection)->users->recordLogin($user->id, $now, $newHash);
 
             $mfa = $this->repositories->create($connection)->totp->find($user->id)?->isConfirmed() === true;
+
+            $this->audit->record($connection, AuditActor::user($user->id), 'identity.auth.login', 'user', $user->id->toString(), details: ['mfaRequired' => $mfa]);
 
             return [$this->sessions->start($user->id, $mfa ? SessionState::MfaPending : SessionState::Active, $replacesSession), $mfa];
         });

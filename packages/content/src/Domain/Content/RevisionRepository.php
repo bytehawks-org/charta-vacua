@@ -29,11 +29,13 @@ interface RevisionRepository
      * @param array<array-key, mixed> $fields
      * @param array<array-key, mixed> $document normalized document
      *
+     * @param Uuid|null $authorId the user that saved it; null for the operator (never the nil UUID). The author of revision 1 owns the item.
+     *
      * @return Revision the stored revision (the creation time comes from the database)
      *
      * @throws DatabaseException
      */
-    public function insert(Uuid $id, Uuid $itemId, int $number, string $title, array $fields, array $document, string $documentHash): Revision;
+    public function insert(Uuid $id, Uuid $itemId, int $number, string $title, array $fields, array $document, string $documentHash, ?Uuid $authorId = null): Revision;
 
     /**
      * @throws DatabaseException

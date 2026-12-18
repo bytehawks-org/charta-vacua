@@ -21,5 +21,9 @@ final readonly class ContentUseCases
         public ListRevisions $listRevisions,
         public GetRevision $getRevision,
         public DeleteContent $delete,
+        public PublishContent $publish,
+        public UnpublishContent $unpublish,
+        public PreviewContent $preview,
+        public ContentAccess $access,
     ) {}
 }

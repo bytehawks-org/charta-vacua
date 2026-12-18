@@ -37,6 +37,8 @@ final class ApiProblemsTest extends TestCase
         yield 'slug too long' => [ContentErrorCode::SlugTooLong, 422];
         yield 'locale not allowed' => [ContentErrorCode::LocaleNotAllowed, 422];
         yield 'group unknown' => [ContentErrorCode::TranslationGroupUnknown, 422];
+        yield 'publish not published' => [ContentErrorCode::PublishNotPublished, 409];
+        yield 'publish invalid revision' => [ContentErrorCode::PublishInvalidRevision, 422];
         yield 'validation failed' => [ContentErrorCode::ValidationFailed, 422];
         // A broken type file is a server fault, not a client error.
         yield 'type unreadable' => [ContentErrorCode::TypeUnreadable, null];

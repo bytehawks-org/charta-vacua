@@ -6,7 +6,15 @@ namespace ChartaVacua\Identity;
 
 use ChartaVacua\Database\TransactionalConnection;
 use ChartaVacua\Database\TransactionManager;
+use ChartaVacua\Database\Audit\AuditSourceRegistry;
+use ChartaVacua\Database\Audit\TableAuditSource;
+use ChartaVacua\Http\RequestContextHolder;
 use ChartaVacua\Identity\Application\ChangePassword;
+use ChartaVacua\Identity\Application\Logout;
+use ChartaVacua\Identity\Audit\AuditQueryService;
+use ChartaVacua\Identity\Audit\AuditRecorder;
+use ChartaVacua\Identity\Presentation\Cli\AuditListCommand;
+use ChartaVacua\Identity\Presentation\Http\AuditApi;
 use ChartaVacua\Identity\Application\CreateUser;
 use ChartaVacua\Identity\Application\CredentialRevoker;
 use ChartaVacua\Identity\Application\DisableUser;
@@ -15,7 +23,21 @@ use ChartaVacua\Identity\Application\IdentityUseCases;
 use ChartaVacua\Identity\Application\IssuePasswordResetToken;
 use ChartaVacua\Identity\Application\ListUsers;
 use ChartaVacua\Identity\Application\Login;
+use ChartaVacua\Identity\Application\MfaEnrolmentPolicy;
 use ChartaVacua\Identity\Application\MfaRequirement;
+use ChartaVacua\Identity\Application\RoleService;
+use ChartaVacua\Identity\Application\UserAdminService;
+use ChartaVacua\Identity\Presentation\Http\UserAdminApi;
+use ChartaVacua\Identity\Application\StoredPermissionGrants;
+use ChartaVacua\Identity\Authz\Authorizer;
+use ChartaVacua\Identity\Authz\PermissionDefinition;
+use ChartaVacua\Identity\Authz\PermissionRegistry;
+use ChartaVacua\Identity\Authz\RbacAuthorizer;
+use ChartaVacua\Identity\Presentation\Cli\RoleListCommand;
+use ChartaVacua\Identity\Presentation\Cli\RolePermissionAddCommand;
+use ChartaVacua\Identity\Presentation\Cli\RolePermissionRemoveCommand;
+use ChartaVacua\Identity\Presentation\Cli\UserRoleGrantCommand;
+use ChartaVacua\Identity\Presentation\Cli\UserRoleRevokeCommand;
 use ChartaVacua\Identity\Application\MfaService;
 use ChartaVacua\Identity\Application\TotpMfaRequirement;
 use ChartaVacua\Identity\Application\PruneExpired;
@@ -86,6 +108,17 @@ use Psr\Http\Message\StreamFactoryInterface;
  *  - `identity.use_cases`: the use cases, on the connection `core.database_connection`;
  *  - `identity.access_tokens` and `identity.http.token_api`: personal access tokens (ADR-025 section 5) with the routes of `/api/v1/auth/tokens`;
  *  - `identity.mfa_requirement`, `identity.mfa` and `identity.http.mfa_api`: optional TOTP multi-factor authentication (ADR-025 section 6) with the routes of `/api/v1/auth/mfa`;
+ *  - the permissions `identity.user.read`, `identity.user.manage`, `identity.role.manage`, `identity.token.manage` and `identity.audit.read` in the
+ *    registry `auth.permissions` (ADR-026 section 1); `identity.authorizer` ({@see Authorizer}, the default-deny RBAC check, over the
+ *    service `core.permission_registry` that the composition root defines), `identity.role_service` and `identity.mfa_enrolment_policy`
+ *    (enforcement of `identity.mfa.required_roles`);
+ *  - `identity.audit_recorder`, `identity.audit_query`, `identity.logout`, the route `GET /api/v1/audit` and the audit source of `cv_identity_audit`
+ *    (ADR-026 section 4): every state change writes its audit row in the transaction of the change; denials and failed second-factor
+ *    checks are written in their own short transaction. A login with an unknown username is not audited (there is no actor; the throttle covers it);
+ *  - `identity.user_admin` ({@see UserAdminService}) and `identity.http.user_admin_api`: the admin API of users, roles, reset tokens, MFA reset and
+ *    the tokens of other users (`/api/v1/users`, `/api/v1/roles`; ADR-025 section 2), with the last-administrator guard
+ *    ({@see \ChartaVacua\Identity\Application\LastAdminGuard}) shared by the API and the CLI;
+ *  - the commands `user:role:grant`, `user:role:revoke`, `role:list`, `role:permission:add` and `role:permission:remove`;
  *  - the `user:*` commands (`user:mfa:reset` included) (`user:token:list` and `user:token:revoke` included) and `identity:prune` in the `cli.commands` registry. They get their use
  *    cases lazily from the module context, so registering them opens no connection.
  *
@@ -102,8 +135,137 @@ final class IdentityModule implements ModuleInterface
 
     private ?ModuleContext $context = null;
 
+    /** Permissions of this module (ADR-026 section 1): permission => label message key. */
+    private const array PERMISSIONS = [
+        'identity.user.read' => 'identity.permission.label.user_read',
+        'identity.user.manage' => 'identity.permission.label.user_manage',
+        'identity.role.manage' => 'identity.permission.label.role_manage',
+        'identity.token.manage' => 'identity.permission.label.token_manage',
+        'identity.audit.read' => 'identity.permission.label.audit_read',
+    ];
+
     public function register(ModuleRegistration $registration): void
     {
+        foreach (self::PERMISSIONS as $permission => $labelKey) {
+            $registration->contribute(PermissionRegistry::REGISTRY, $permission, new PermissionDefinition($permission, self::OWNER, $labelKey));
+        }
+        $registration->singleton('identity.audit_recorder', static function (Container $c): AuditRecorder {
+            $connection = $c->get('core.database_connection');
+            \assert($connection instanceof TransactionalConnection);
+
+            // The correlation ID is looked up at each write: the request context belongs to the current request only.
+            $correlation = static function () use ($c): ?string {
+                $holder = $c->get('core.http.request_context');
+                \assert($holder instanceof RequestContextHolder);
+
+                return $holder->has() ? $holder->get()->correlationId : null;
+            };
+
+            return new AuditRecorder(new TransactionManager($connection), new SystemClock(), $correlation);
+        });
+        $registration->singleton('identity.audit_query', static function (Container $c): AuditQueryService {
+            $sources = $c->get('core.audit_sources');
+            $authorizer = $c->get('identity.authorizer');
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($sources instanceof AuditSourceRegistry && $authorizer instanceof Authorizer && $recorder instanceof AuditRecorder);
+
+            return new AuditQueryService($sources, $authorizer, $recorder);
+        });
+        $registration->singleton('identity.logout', static function (Container $c): Logout {
+            $connection = $c->get('core.database_connection');
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($connection instanceof TransactionalConnection && $recorder instanceof AuditRecorder);
+
+            return new Logout(new TransactionManager($connection), new PgRepositoryFactory(), $recorder);
+        });
+        $registration->singleton('identity.http.audit_api', static function (Container $c): AuditApi {
+            $audit = $c->get('identity.audit_query');
+            $responses = $c->get('core.response_factory');
+            $streams = $c->get('core.stream_factory');
+            \assert($audit instanceof AuditQueryService && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface);
+
+            return new AuditApi($audit, $responses, $streams);
+        });
+        $registration->singleton('identity.http.identity.audit.list', static function (Container $c): ApiOperation {
+            $api = $c->get('identity.http.audit_api');
+            \assert($api instanceof AuditApi);
+
+            return new ApiOperation($api->list(...));
+        });
+        $registration->contribute(RouteCollector::REGISTRY, 'identity.audit.list', new Route('GET', '/api/v1/audit', 'identity.audit.list', self::OWNER, 'identity.http.identity.audit.list'));
+        // The read side of cv_identity_audit. The connection is resolved at the first read, so registering opens none.
+        $registration->contribute(AuditSourceRegistry::REGISTRY, 'identity', new TableAuditSource(self::OWNER, AuditRecorder::TABLE, function (): TransactionalConnection {
+            $connection = ($this->context ?? throw new \LogicException('The identity module is not booted.'))->service('core.database_connection');
+            \assert($connection instanceof TransactionalConnection);
+
+            return $connection;
+        }));
+        $registration->singleton('identity.authorizer', static function (Container $c): Authorizer {
+            $connection = $c->get('core.database_connection');
+            $registry = $c->get('core.permission_registry');
+            \assert($connection instanceof TransactionalConnection && $registry instanceof PermissionRegistry);
+
+            return new RbacAuthorizer($registry, new StoredPermissionGrants(new TransactionManager($connection), new PgRepositoryFactory()));
+        });
+        $registration->singleton('identity.role_service', static function (Container $c): RoleService {
+            $connection = $c->get('core.database_connection');
+            $registry = $c->get('core.permission_registry');
+            $authorizer = $c->get('identity.authorizer');
+            \assert($connection instanceof TransactionalConnection && $registry instanceof PermissionRegistry && $authorizer instanceof Authorizer);
+
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($recorder instanceof AuditRecorder);
+
+            return new RoleService(new TransactionManager($connection), new PgRepositoryFactory(), $authorizer, $registry, new SystemClock(), $recorder);
+        });
+        $registration->singleton('identity.mfa_enrolment_policy', static function (Container $c): MfaEnrolmentPolicy {
+            $connection = $c->get('core.database_connection');
+            $settings = $c->get('core.identity_settings');
+            \assert($connection instanceof TransactionalConnection && $settings instanceof IdentitySettings);
+
+            return new MfaEnrolmentPolicy(new TransactionManager($connection), new PgRepositoryFactory(), $settings->mfaRequiredRoles);
+        });
+        $registration->singleton('identity.user_admin', static function (Container $c): UserAdminService {
+            $connection = $c->get('core.database_connection');
+            $registry = $c->get('core.permission_registry');
+            $authorizer = $c->get('identity.authorizer');
+            $useCases = $c->get('identity.use_cases');
+            $revoker = $c->get('identity.credential_revoker');
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($connection instanceof TransactionalConnection && $registry instanceof PermissionRegistry && $authorizer instanceof Authorizer);
+            \assert($useCases instanceof IdentityUseCases && $revoker instanceof CredentialRevoker && $recorder instanceof AuditRecorder);
+
+            return new UserAdminService(new TransactionManager($connection), new PgRepositoryFactory(), $authorizer, $registry, $useCases->issueResetToken, $revoker, new SystemClock(), $recorder);
+        });
+        $registration->singleton('identity.http.user_admin_api', static function (Container $c): UserAdminApi {
+            $users = $c->get('identity.user_admin');
+            $responses = $c->get('core.response_factory');
+            $streams = $c->get('core.stream_factory');
+            \assert($users instanceof UserAdminService && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface);
+
+            return new UserAdminApi($users, $responses, $streams);
+        });
+        foreach ([
+            'identity.user.list' => ['GET', '/api/v1/users', static fn(UserAdminApi $api): \Closure => $api->list(...)],
+            'identity.user.create' => ['POST', '/api/v1/users', static fn(UserAdminApi $api): \Closure => $api->create(...)],
+            'identity.user.get' => ['GET', '/api/v1/users/{id}', static fn(UserAdminApi $api): \Closure => $api->get(...)],
+            'identity.user.update' => ['PATCH', '/api/v1/users/{id}', static fn(UserAdminApi $api): \Closure => $api->update(...)],
+            'identity.user.password_reset' => ['POST', '/api/v1/users/{id}/password-reset', static fn(UserAdminApi $api): \Closure => $api->issueReset(...)],
+            'identity.user.roles.set' => ['PUT', '/api/v1/users/{id}/roles', static fn(UserAdminApi $api): \Closure => $api->setRoles(...)],
+            'identity.user.mfa.reset' => ['POST', '/api/v1/users/{id}/mfa/reset', static fn(UserAdminApi $api): \Closure => $api->resetMfa(...)],
+            'identity.user.token.list' => ['GET', '/api/v1/users/{id}/tokens', static fn(UserAdminApi $api): \Closure => $api->listTokens(...)],
+            'identity.user.token.revoke' => ['DELETE', '/api/v1/users/{id}/tokens/{tokenId}', static fn(UserAdminApi $api): \Closure => $api->revokeToken(...)],
+            'identity.role.list' => ['GET', '/api/v1/roles', static fn(UserAdminApi $api): \Closure => $api->roles(...)],
+        ] as $operationId => [$method, $path, $operation]) {
+            $serviceId = 'identity.http.' . $operationId;
+            $registration->singleton($serviceId, static function (Container $c) use ($operation): ApiOperation {
+                $api = $c->get('identity.http.user_admin_api');
+                \assert($api instanceof UserAdminApi);
+
+                return new ApiOperation($operation($api));
+            });
+            $registration->contribute(RouteCollector::REGISTRY, $operationId, new Route($method, $path, $operationId, self::OWNER, $serviceId));
+        }
         $registration->singleton('identity.secret_key', static function (Container $c): SecretKey {
             $settings = $c->get('core.identity_settings');
             \assert($settings instanceof IdentitySettings);
@@ -138,8 +300,10 @@ final class IdentityModule implements ModuleInterface
             $throttle = $c->get('identity.throttle_service');
             $sessions = $c->get('identity.session_service');
             \assert($connection instanceof TransactionalConnection && $hasher instanceof PasswordHasher && $throttle instanceof ThrottleService && $sessions instanceof SessionService);
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($recorder instanceof AuditRecorder);
 
-            return new Login(new TransactionManager($connection), new PgRepositoryFactory(), $hasher, $throttle, $sessions, new SystemClock());
+            return new Login(new TransactionManager($connection), new PgRepositoryFactory(), $hasher, $throttle, $sessions, new SystemClock(), $recorder);
         });
         $registration->singleton('identity.change_password', static function (Container $c): ChangePassword {
             $connection = $c->get('core.database_connection');
@@ -148,8 +312,10 @@ final class IdentityModule implements ModuleInterface
             $throttle = $c->get('identity.throttle_service');
             $sessions = $c->get('identity.session_service');
             \assert($connection instanceof TransactionalConnection && $hasher instanceof PasswordHasher && $policy instanceof PasswordPolicy && $throttle instanceof ThrottleService && $sessions instanceof SessionService);
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($recorder instanceof AuditRecorder);
 
-            return new ChangePassword(new TransactionManager($connection), new PgRepositoryFactory(), $policy, $hasher, $throttle, $sessions, new SystemClock());
+            return new ChangePassword(new TransactionManager($connection), new PgRepositoryFactory(), $policy, $hasher, $throttle, $sessions, new SystemClock(), $recorder);
         });
         $registration->singleton('identity.prune', static function (Container $c): PruneExpired {
             $connection = $c->get('core.database_connection');
@@ -180,11 +346,12 @@ final class IdentityModule implements ModuleInterface
             $connection = $c->get('core.database_connection');
             $settings = $c->get('core.identity_settings');
             $mfa = $c->get('identity.mfa_requirement');
-            \assert($connection instanceof TransactionalConnection && $settings instanceof IdentitySettings && $mfa instanceof MfaRequirement);
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($connection instanceof TransactionalConnection && $settings instanceof IdentitySettings && $mfa instanceof MfaRequirement && $recorder instanceof AuditRecorder);
             $clock = new SystemClock();
 
             // A user with a confirmed TOTP enrolment must have passed the second factor to manage tokens.
-            return new AccessTokenService(new TransactionManager($connection), new PgRepositoryFactory(), new RecentAuthentication($clock, $mfa), $clock, $settings->tokenMaxDays);
+            return new AccessTokenService(new TransactionManager($connection), new PgRepositoryFactory(), new RecentAuthentication($clock, $mfa), $clock, $settings->tokenMaxDays, $recorder);
         });
         $registration->singleton('identity.mfa', static function (Container $c): MfaService {
             $connection = $c->get('core.database_connection');
@@ -194,6 +361,8 @@ final class IdentityModule implements ModuleInterface
             $hasher = $c->get('identity.password_hasher');
             $sessions = $c->get('identity.session_service');
             $revoker = $c->get('identity.credential_revoker');
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($recorder instanceof AuditRecorder);
             \assert($connection instanceof TransactionalConnection && $settings instanceof IdentitySettings && $mfa instanceof MfaRequirement && $throttle instanceof ThrottleService);
             \assert($hasher instanceof PasswordHasher && $sessions instanceof SessionService && $revoker instanceof CredentialRevoker);
             $clock = new SystemClock();
@@ -210,6 +379,7 @@ final class IdentityModule implements ModuleInterface
                 $revoker,
                 $clock,
                 $settings->mfaIssuer,
+                $recorder,
             );
         });
         $registration->singleton('identity.http.mfa_api', static function (Container $c): MfaApi {
@@ -275,18 +445,19 @@ final class IdentityModule implements ModuleInterface
             $hasher = $c->get('identity.password_hasher');
             $policy = $c->get('identity.password_policy');
             $revoker = $c->get('identity.credential_revoker');
-            \assert($connection instanceof TransactionalConnection && $hasher instanceof PasswordHasher && $policy instanceof PasswordPolicy && $revoker instanceof CredentialRevoker);
+            $recorder = $c->get('identity.audit_recorder');
+            \assert($connection instanceof TransactionalConnection && $hasher instanceof PasswordHasher && $policy instanceof PasswordPolicy && $revoker instanceof CredentialRevoker && $recorder instanceof AuditRecorder);
 
             $transactions = new TransactionManager($connection);
             $repositories = new PgRepositoryFactory();
             $clock = new SystemClock();
 
             return new IdentityUseCases(
-                new CreateUser($transactions, $repositories, $policy, $hasher, $clock),
-                new SetPassword($transactions, $repositories, $policy, $hasher, $revoker, $clock),
-                new DisableUser($transactions, $repositories, $revoker, $clock),
-                new IssuePasswordResetToken($transactions, $repositories, $clock),
-                new RedeemPasswordResetToken($transactions, $repositories, $policy, $hasher, $revoker, $clock),
+                new CreateUser($transactions, $repositories, $policy, $hasher, $clock, $recorder),
+                new SetPassword($transactions, $repositories, $policy, $hasher, $revoker, $clock, $recorder),
+                new DisableUser($transactions, $repositories, $revoker, $clock, $recorder),
+                new IssuePasswordResetToken($transactions, $repositories, $clock, $recorder),
+                new RedeemPasswordResetToken($transactions, $repositories, $policy, $hasher, $revoker, $clock, $recorder),
                 new GetUser($transactions, $repositories),
                 new ListUsers($transactions, $repositories),
             );
@@ -295,17 +466,19 @@ final class IdentityModule implements ModuleInterface
         $registration->singleton('identity.http.api', static function (Container $c): AuthApi {
             $login = $c->get('identity.login');
             $change = $c->get('identity.change_password');
-            $sessions = $c->get('identity.session_service');
             $throttle = $c->get('identity.throttle_service');
             $addresses = $c->get('identity.client_address_resolver');
             $useCases = $c->get('identity.use_cases');
             $mfa = $c->get('identity.mfa_requirement');
+            $enrolment = $c->get('identity.mfa_enrolment_policy');
+            $logout = $c->get('identity.logout');
             $responses = $c->get('core.response_factory');
             $streams = $c->get('core.stream_factory');
-            \assert($login instanceof Login && $change instanceof ChangePassword && $sessions instanceof SessionService && $throttle instanceof ThrottleService);
+            \assert($enrolment instanceof MfaEnrolmentPolicy && $logout instanceof Logout);
+            \assert($login instanceof Login && $change instanceof ChangePassword && $throttle instanceof ThrottleService);
             \assert($addresses instanceof ClientAddressResolver && $useCases instanceof IdentityUseCases && $mfa instanceof MfaRequirement && $responses instanceof ResponseFactoryInterface && $streams instanceof StreamFactoryInterface);
 
-            return new AuthApi($login, $change, $useCases->redeemResetToken, $sessions, $throttle, $addresses, $responses, $streams, $mfa);
+            return new AuthApi($login, $change, $useCases->redeemResetToken, $throttle, $addresses, $responses, $streams, $mfa, $logout, $enrolment);
         });
         // operationId => [method, path, operation of AuthApi]; the fragment `openapi/identity.json` documents the same set,
         // and PublicOperations lists the anonymous ones by the same literal method and path.
@@ -353,6 +526,27 @@ final class IdentityModule implements ModuleInterface
         $registration->contribute(self::CLI_REGISTRY, 'identity.user.mfa_reset', new MfaResetCommand(function (): MfaService {
             $service = ($this->context ?? throw new \LogicException('The identity module is not booted.'))->service('identity.mfa');
             \assert($service instanceof MfaService);
+
+            return $service;
+        }));
+        $roles = function (): RoleService {
+            $service = ($this->context ?? throw new \LogicException('The identity module is not booted.'))->service('identity.role_service');
+            \assert($service instanceof RoleService);
+
+            return $service;
+        };
+        foreach ([
+            'identity.user.role_grant' => new UserRoleGrantCommand($roles),
+            'identity.user.role_revoke' => new UserRoleRevokeCommand($roles),
+            'identity.role.list' => new RoleListCommand($roles),
+            'identity.role.permission_add' => new RolePermissionAddCommand($roles),
+            'identity.role.permission_remove' => new RolePermissionRemoveCommand($roles),
+        ] as $key => $command) {
+            $registration->contribute(self::CLI_REGISTRY, $key, $command);
+        }
+        $registration->contribute(self::CLI_REGISTRY, 'identity.audit_list', new AuditListCommand(function (): AuditQueryService {
+            $service = ($this->context ?? throw new \LogicException('The identity module is not booted.'))->service('identity.audit_query');
+            \assert($service instanceof AuditQueryService);
 
             return $service;
         }));

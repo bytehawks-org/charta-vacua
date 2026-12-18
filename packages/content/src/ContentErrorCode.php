@@ -31,6 +31,8 @@ enum ContentErrorCode: string implements ErrorCode
     case ItemNotFound = 'content.item.not_found';
     case ItemStale = 'content.item.stale';
     case RevisionNotFound = 'content.revision.not_found';
+    case PublishInvalidRevision = 'content.publish.invalid_revision';
+    case PublishNotPublished = 'content.publish.not_published';
     case ValidationFailed = 'content.validation.failed';
     case PaginationInvalidLimit = 'content.pagination.invalid_limit';
     case PaginationInvalidCursor = 'content.pagination.invalid_cursor';

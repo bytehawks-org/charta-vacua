@@ -37,7 +37,7 @@ final class ContentDeleteCommand extends ContentCommand
     protected function execute(ContentUseCases $useCases, Input $input, Output $output): int
     {
         $id = self::id($input, 'id');
-        $useCases->delete->execute($id, self::lockVersion($input));
+        $useCases->delete->execute(self::operator(), $id, self::lockVersion($input));
         $output->message(ContentModule::OWNER, 'content.cli.info.deleted', ['id' => $id->toString()]);
 
         return ExitCode::Success->value;

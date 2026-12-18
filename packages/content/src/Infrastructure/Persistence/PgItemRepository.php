@@ -8,6 +8,7 @@ use ChartaVacua\Content\ContentErrorCode;
 use ChartaVacua\Content\ContentException;
 use ChartaVacua\Content\Domain\Content\ContentItem;
 use ChartaVacua\Content\Domain\Content\ItemRepository;
+use ChartaVacua\Content\Domain\Content\ReadScope;
 use ChartaVacua\Content\Domain\Locale\ContentLocale;
 use ChartaVacua\Content\Domain\Slug\Slug;
 use ChartaVacua\Database\Connection;
@@ -26,7 +27,11 @@ use ChartaVacua\Database\Uuid;
  */
 final class PgItemRepository implements ItemRepository
 {
-    private const string COLUMNS = 'id, translation_group_id, type, locale, slug, current_revision_id, published_revision_id, lock_version, created_at, updated_at';
+    /** The owner of an item is the author of its first revision (ADR-027 section 3). */
+    private const string OWNER = '(SELECT r.author_id FROM cv_content_revision r WHERE r.item_id = cv_content_item.id AND r.number = 1)';
+
+    private const string COLUMNS = 'id, translation_group_id, type, locale, slug, current_revision_id, published_revision_id, lock_version, created_at, updated_at,'
+        . ' published_at, published_by, first_published_at, ' . self::OWNER . ' AS owner_id';
 
     public function __construct(private readonly Connection $connection) {}
 
@@ -84,6 +89,33 @@ final class PgItemRepository implements ItemRepository
         return $row === null ? null : self::hydrate($row);
     }
 
+    public function publish(Uuid $id, Uuid $revisionId, ?Uuid $by, int $expectedLockVersion): ?ContentItem
+    {
+        $row = $this->connection->fetchOne(
+            'UPDATE cv_content_item
+                SET published_revision_id = :revision, published_at = now(), published_by = :by,
+                    first_published_at = COALESCE(first_published_at, now()), lock_version = lock_version + 1, updated_at = now()
+              WHERE id = :id AND lock_version = :expected
+          RETURNING ' . self::COLUMNS,
+            ['id' => $id, 'revision' => $revisionId, 'by' => $by, 'expected' => $expectedLockVersion],
+        );
+
+        return $row === null ? null : self::hydrate($row);
+    }
+
+    public function unpublish(Uuid $id, int $expectedLockVersion): ?ContentItem
+    {
+        $row = $this->connection->fetchOne(
+            'UPDATE cv_content_item
+                SET published_revision_id = NULL, published_at = NULL, published_by = NULL, lock_version = lock_version + 1, updated_at = now()
+              WHERE id = :id AND lock_version = :expected
+          RETURNING ' . self::COLUMNS,
+            ['id' => $id, 'expected' => $expectedLockVersion],
+        );
+
+        return $row === null ? null : self::hydrate($row);
+    }
+
     public function delete(Uuid $id, int $expectedLockVersion): bool
     {
         $row = $this->connection->fetchOne(
@@ -103,10 +135,22 @@ final class PgItemRepository implements ItemRepository
         return true;
     }
 
-    public function list(?string $type, ?ContentLocale $locale, ?Uuid $translationGroupId, ?Uuid $after, int $limit): array
+    public function list(?string $type, ?ContentLocale $locale, ?Uuid $translationGroupId, ?Uuid $after, int $limit, ReadScope $scope): array
     {
         $where = [];
         $params = [];
+        if (!$scope->allDrafts) {
+            // An item is readable when it is published (and the scope allows published items) or when the user owns it.
+            $either = [];
+            if ($scope->published) {
+                $either[] = 'published_revision_id IS NOT NULL';
+            }
+            if ($scope->ownerId !== null) {
+                $either[] = self::OWNER . ' = :owner';
+                $params['owner'] = $scope->ownerId;
+            }
+            $where[] = $either === [] ? 'FALSE' : '(' . implode(' OR ', $either) . ')';
+        }
         if ($type !== null) {
             $where[] = 'type = :type';
             $params['type'] = $type;
@@ -140,6 +184,10 @@ final class PgItemRepository implements ItemRepository
     {
         $current = $row['current_revision_id'];
         $published = $row['published_revision_id'];
+        $publishedAt = $row['published_at'];
+        $publishedBy = $row['published_by'];
+        $firstPublishedAt = $row['first_published_at'];
+        $owner = $row['owner_id'];
 
         return new ContentItem(
             Uuid::parse((string) $row['id']),
@@ -152,6 +200,10 @@ final class PgItemRepository implements ItemRepository
             (int) $row['lock_version'],
             new \DateTimeImmutable((string) $row['created_at']),
             new \DateTimeImmutable((string) $row['updated_at']),
+            $publishedAt === null ? null : new \DateTimeImmutable((string) $publishedAt),
+            $publishedBy === null ? null : Uuid::parse((string) $publishedBy),
+            $firstPublishedAt === null ? null : new \DateTimeImmutable((string) $firstPublishedAt),
+            $owner === null ? null : Uuid::parse((string) $owner),
         );
     }
 }

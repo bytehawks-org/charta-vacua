@@ -39,7 +39,7 @@ final class ContentReviseCommand extends ContentCommand
     {
         $id = self::id($input, 'id');
         $lock = self::lockVersion($input);
-        $view = $useCases->revise->execute($id, $lock, $useCases->parser->parseRevision(self::readJson($input, 'file')));
+        $view = $useCases->revise->execute(self::operator(), $id, $lock, $useCases->parser->parseRevision(self::readJson($input, 'file')));
         $output->message(ContentModule::OWNER, 'content.cli.info.revised', [
             'id' => $view->item->id->toString(),
             'revision' => $view->revision->number,

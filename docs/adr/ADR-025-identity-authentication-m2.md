@@ -122,3 +122,15 @@ Password hashing and rehash; policy limits; login success and failure with ident
 - **Not implemented from this ADR.** The `Authorizer` contract and `user:role:grant` (section 2) belong to ADR-026. The email-based reset is M3. The key rotation procedure is open (section "Open points").
 - **Dependencies.** `ext-sodium` is required in `composer.json`. `spomky-labs/otphp` 11.6.0 (MIT) brings `paragonie/constant_time_encoding`, `psr/clock` and `symfony/deprecation-contracts` (all MIT).
 - **Known limits.** `user:list` shows at most 1,000 users. The token list returns at most 500 non-revoked tokens, without paging. The `CredentialRevoker` for the module is `StoredCredentialRevoker`. `Login` records the last-login time at the password step, before MFA. The client address for throttling is the TCP peer unless `http.trusted_proxies` matches. The cookie has no `Max-Age`, so it is a session cookie. `Secure` needs HTTPS or `localhost`.
+
+### Update after E15 (ADR-026 and ADR-027)
+
+These items were open in the notes above and are now implemented. The ADR text in the sections above is unchanged.
+
+- **MFA enforcement.** `identity.mfa.required_roles` is enforced (`MfaEnrolmentPolicy`, `AuthenticationMiddleware`). A principal that holds a listed role and has no confirmed TOTP gets 403 `identity.mfa.enrolment_required` on every operation except the enrolment operations, `GET /api/v1/auth/session`, logout and password change (`PublicOperations::MFA_ENROLMENT`). A token principal of such a user is blocked too.
+- **Token permissions.** A token's permission list is intersected with the current permissions of its user (`RbacAuthorizer`). A token cannot exceed its user, and a change of the user's roles takes effect at once.
+- **Reset tokens over the API.** The operator can still issue a reset token from the CLI. The admin API also issues one: `POST /api/v1/users/{id}/password-reset` (`identity.user.manage`) ends the user's sessions. `POST /api/v1/users` returns a one-time reset token on creation (201, `Cache-Control: no-store`). The statement "No HTTP endpoint issues a reset token" no longer holds.
+- **Roles.** `user:role:grant` and `user:role:revoke` are implemented, with `role:list`, `role:permission:add` and `role:permission:remove`. The API roles are `PUT /api/v1/users/{id}/roles` and `GET /api/v1/roles`.
+- **Re-enable.** A disabled user can be enabled again with `PATCH /api/v1/users/{id}` and `status` `active` (`identity.user.manage`). No CLI command does it.
+- **Audit.** Sessions, tokens, MFA, password, user and role events are audited, as listed in ADR-026 implementation notes.
+- **Still open.** Key rotation for `app.secret_key`; email-based reset (M3); WebAuthn.

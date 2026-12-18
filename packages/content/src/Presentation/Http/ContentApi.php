@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace ChartaVacua\Content\Presentation\Http;
 
+use ChartaVacua\Content\Application\ContentAccess;
 use ChartaVacua\Content\Application\ContentUseCases;
 use ChartaVacua\Content\Application\ContentView;
 use ChartaVacua\Content\Application\ContentViolation;
@@ -14,6 +15,8 @@ use ChartaVacua\Database\Uuid;
 use ChartaVacua\Http\FieldError;
 use ChartaVacua\Http\HttpErrorCode;
 use ChartaVacua\Http\HttpProblem;
+use ChartaVacua\Identity\Auth\Principal;
+use ChartaVacua\Identity\Auth\PrincipalAccessor;
 use ChartaVacua\Kernel\Json\InvalidJson;
 use ChartaVacua\Kernel\Json\StrictJsonDecoder;
 use Psr\Http\Message\ResponseFactoryInterface;
@@ -25,10 +28,12 @@ use Psr\Http\Message\StreamFactoryInterface;
  * The operations of `/api/v1` (ADR-024 section 6). Each method is one OpenAPI
  * operation and runs the same use case as the CLI.
  *
- * Request handling order for a write: media type (415), precondition header
- * (428 missing, 400 malformed), strict JSON (400), body schema from the OpenAPI
- * document (422), then the use case (404, 409, 412, 422). The `ETag` of an item
- * is its lock version in quotes; `If-Match` carries it back.
+ * Request handling order for a write: permission pre-check (403, before anything is read from the
+ * request), media type (415), precondition header (428 missing, 400 malformed), strict JSON (400), body
+ * schema from the OpenAPI document (422), then the use case (404, 403, 409, 412, 422), which authorizes
+ * again against the item. The `ETag` of an item is its lock version in quotes; `If-Match` carries it back.
+ * The principal is the one the authentication middleware stored in the request context; a request without
+ * one never reaches this class on a protected route, and here it is a programming error (500).
  *
  * Failures are thrown as {@see HttpProblem} and rendered by the error middleware.
  * Authentication, CSRF and Origin checks run before routing in the authentication
@@ -51,7 +56,8 @@ final class ContentApi
     /** `GET /content-types` */
     public function listTypes(ServerRequestInterface $request): ResponseInterface
     {
-        $items = array_map(ContentRepresentation::type(...), $this->useCases->listTypes->execute());
+        $actor = self::actor($request);
+        $items = array_map(ContentRepresentation::type(...), $this->guard(fn() => $this->useCases->listTypes->execute($actor)));
 
         return $this->json(200, ['items' => $items]);
     }
@@ -59,6 +65,7 @@ final class ContentApi
     /** `GET /contents` */
     public function list(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $query = $request->getQueryParams();
         $groupText = self::queryString($query, 'translationGroup');
         $group = null;
@@ -69,20 +76,23 @@ final class ContentApi
 
         $paging = $this->guard(static fn(): PageRequest => self::pageRequest($query));
         $page = $this->guard(fn() => $this->useCases->list->execute(
+            $actor,
             $paging,
             self::queryString($query, 'type'),
             self::queryString($query, 'locale'),
             $group,
         ));
 
-        return $this->json(200, ['items' => array_map(ContentRepresentation::item(...), $page->items), 'nextCursor' => $page->nextCursor]);
+        return $this->json(200, ['items' => array_map(ContentRepresentation::listed(...), $page->items), 'nextCursor' => $page->nextCursor]);
     }
 
     /** `POST /contents` */
     public function create(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
+        $this->guard(fn() => $this->useCases->access->requireHeld($actor, ContentAccess::ITEM_CREATE));
         $body = $this->readBody($request, 'ContentCreateRequest');
-        $view = $this->guard(fn() => $this->useCases->create->execute($this->useCases->parser->parseCreate($body)));
+        $view = $this->guard(fn() => $this->useCases->create->execute($actor, $this->useCases->parser->parseCreate($body)));
 
         return $this->json(201, ContentRepresentation::content($view), [
             'ETag' => self::etag($view),
@@ -93,8 +103,9 @@ final class ContentApi
     /** `GET /contents/{id}` */
     public function get(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $id = self::id($request);
-        $view = $this->guard(fn() => $this->useCases->get->execute($id));
+        $view = $this->guard(fn() => $this->useCases->get->execute($actor, $id));
 
         return $this->json(200, ContentRepresentation::content($view), ['ETag' => self::etag($view)]);
     }
@@ -102,9 +113,11 @@ final class ContentApi
     /** `DELETE /contents/{id}` */
     public function delete(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $id = self::id($request);
+        $this->guard(fn() => $this->useCases->access->requireHeld($actor, ContentAccess::ITEM_DELETE, $id));
         $version = self::ifMatch($request);
-        $this->guard(fn() => $this->useCases->delete->execute($id, $version));
+        $this->guard(fn() => $this->useCases->delete->execute($actor, $id, $version));
 
         return $this->responses->createResponse(204)->withHeader('Cache-Control', 'no-store');
     }
@@ -112,10 +125,11 @@ final class ContentApi
     /** `GET /contents/{id}/revisions` */
     public function listRevisions(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $id = self::id($request);
         $query = $request->getQueryParams();
         $paging = $this->guard(static fn(): PageRequest => self::pageRequest($query));
-        $page = $this->guard(fn() => $this->useCases->listRevisions->execute($id, $paging));
+        $page = $this->guard(fn() => $this->useCases->listRevisions->execute($actor, $id, $paging));
 
         return $this->json(200, ['items' => array_map(ContentRepresentation::summary(...), $page->items), 'nextCursor' => $page->nextCursor]);
     }
@@ -123,11 +137,13 @@ final class ContentApi
     /** `POST /contents/{id}/revisions` */
     public function revise(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $id = self::id($request);
+        $this->guard(fn() => $this->useCases->access->requireHeld($actor, ContentAccess::ITEM_UPDATE, $id));
         $this->assertJson($request);
         $version = self::ifMatch($request);
         $body = $this->readBody($request, 'RevisionCreateRequest');
-        $view = $this->guard(fn() => $this->useCases->revise->execute($id, $version, $this->useCases->parser->parseRevision($body)));
+        $view = $this->guard(fn() => $this->useCases->revise->execute($actor, $id, $version, $this->useCases->parser->parseRevision($body)));
 
         return $this->json(201, ContentRepresentation::content($view), [
             'ETag' => self::etag($view),
@@ -138,14 +154,68 @@ final class ContentApi
     /** `GET /contents/{id}/revisions/{number}` */
     public function getRevision(ServerRequestInterface $request): ResponseInterface
     {
+        $actor = self::actor($request);
         $id = self::id($request);
         $number = $request->getAttribute('number');
         if (!is_string($number) || preg_match('/\A[1-9][0-9]{0,8}\z/D', $number) !== 1) {
             throw new HttpProblem(404, ContentErrorCode::RevisionNotFound, 'The revision number is not valid.');
         }
-        $revision = $this->guard(fn() => $this->useCases->getRevision->execute($id, (int) $number));
+        $revision = $this->guard(fn() => $this->useCases->getRevision->execute($actor, $id, (int) $number));
 
         return $this->json(200, ContentRepresentation::revision($revision));
+    }
+
+    /**
+     * `POST /contents/{id}/publish`. The body is optional: `{"revision": n}` publishes that revision, no body the current one.
+     */
+    public function publish(ServerRequestInterface $request): ResponseInterface
+    {
+        $actor = self::actor($request);
+        $id = self::id($request);
+        $this->guard(fn() => $this->useCases->access->requireHeld($actor, ContentAccess::ITEM_PUBLISH, $id));
+        $version = self::ifMatch($request);
+        $number = null;
+        if (trim((string) $request->getBody()) !== '') {
+            $body = $this->readBody($request, 'PublishRequest');
+            $revision = is_array($body) ? ($body['revision'] ?? null) : null;
+            $number = is_int($revision) ? $revision : null;
+        }
+        $view = $this->guard(fn() => $this->useCases->publish->execute($actor, $id, $version, $number));
+
+        return $this->json(200, ContentRepresentation::content($view), ['ETag' => self::etag($view)]);
+    }
+
+    /** `POST /contents/{id}/unpublish` */
+    public function unpublish(ServerRequestInterface $request): ResponseInterface
+    {
+        $actor = self::actor($request);
+        $id = self::id($request);
+        $this->guard(fn() => $this->useCases->access->requireHeld($actor, ContentAccess::ITEM_PUBLISH, $id));
+        $version = self::ifMatch($request);
+        $view = $this->guard(fn() => $this->useCases->unpublish->execute($actor, $id, $version));
+
+        return $this->json(200, ContentRepresentation::content($view), ['ETag' => self::etag($view)]);
+    }
+
+    /**
+     * `GET /contents/{id}/preview[?revision=n]`: a draft read, so the answer is never cached (ADR-027 section 5).
+     */
+    public function preview(ServerRequestInterface $request): ResponseInterface
+    {
+        $actor = self::actor($request);
+        $id = self::id($request);
+        $text = self::queryString($request->getQueryParams(), 'revision');
+        if ($text !== null && preg_match('/\A[1-9][0-9]{0,8}\z/D', $text) !== 1) {
+            throw new HttpProblem(422, ContentErrorCode::ValidationFailed, 'Invalid revision parameter.', [new FieldError('revision', ContentViolation::INPUT_FORMAT)]);
+        }
+        $view = $this->guard(fn() => $this->useCases->preview->execute($actor, $id, $text === null ? null : (int) $text));
+
+        return $this->json(200, ContentRepresentation::content($view), ['ETag' => self::etag($view), 'Cache-Control' => 'private, no-store']);
+    }
+
+    private static function actor(ServerRequestInterface $request): Principal
+    {
+        return PrincipalAccessor::fromRequest($request) ?? throw new \LogicException('A content request reached the API without an authenticated principal.');
     }
 
     /**

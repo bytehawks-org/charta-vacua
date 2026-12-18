@@ -15,6 +15,6 @@ final class PgRepositoryFactory implements IdentityRepositoryFactory
 {
     public function create(Connection $connection): IdentityRepositories
     {
-        return new IdentityRepositories(new PgUserRepository($connection), new PgPasswordResetRepository($connection), new PgSessionRepository($connection), new PgThrottleRepository($connection), new PgAccessTokenRepository($connection), new PgTotpRepository($connection), new PgRecoveryCodeRepository($connection));
+        return new IdentityRepositories(new PgUserRepository($connection), new PgPasswordResetRepository($connection), new PgSessionRepository($connection), new PgThrottleRepository($connection), new PgAccessTokenRepository($connection), new PgTotpRepository($connection), new PgRecoveryCodeRepository($connection), new PgRoleRepository($connection));
     }
 }

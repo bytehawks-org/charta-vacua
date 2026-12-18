@@ -52,6 +52,7 @@ final class ContentListCommand extends ContentCommand
         }
 
         $page = $useCases->list->execute(
+            self::operator(),
             PageRequest::of($limit === null ? null : (int) $limit, $input->option('cursor')),
             $input->option('type'),
             $input->option('locale'),
@@ -66,7 +67,8 @@ final class ContentListCommand extends ContentCommand
             static fn(string $key): string => $output->text(ContentModule::OWNER, 'content.cli.label.' . $key),
             ['column_id', 'column_type', 'column_locale', 'column_slug', 'column_lock_version', 'column_group'],
         )));
-        foreach ($page->items as $item) {
+        foreach ($page->items as $listed) {
+            $item = $listed->item;
             $output->line(implode("\t", [$item->id->toString(), $item->type, $item->locale->value, $item->slug->value, (string) $item->lockVersion, $item->translationGroupId->toString()]));
         }
         if ($page->nextCursor !== null) {

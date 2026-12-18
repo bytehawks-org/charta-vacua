@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Content\Presentation\Http;
 
 use ChartaVacua\Content\Application\ContentView;
+use ChartaVacua\Content\Application\ListedItem;
 use ChartaVacua\Content\Document\CanonicalJson;
 use ChartaVacua\Content\Document\DocumentHasher;
 use ChartaVacua\Content\Domain\Content\ContentItem;
@@ -32,13 +33,31 @@ final class ContentRepresentation
      */
     public static function content(ContentView $view): array
     {
-        return ['item' => self::item($view->item), 'revision' => self::revision($view->revision)];
+        return [
+            'item' => self::item($view->item, $view->draftVisible()),
+            'revision' => ['kind' => $view->kind->value] + self::revision($view->revision),
+        ];
     }
 
     /**
+     * One row of the listing.
+     *
      * @return array<string, mixed>
      */
-    public static function item(ContentItem $item): array
+    public static function listed(ListedItem $listed): array
+    {
+        return self::item($listed->item, $listed->draftVisible);
+    }
+
+    /**
+     * The item as the reader may see it (ADR-027 section 4). A reader that may not see drafts gets a published item
+     * with no current-revision pointer, no publisher and the state `published`: nothing of the draft side leaks.
+     *
+     * @param bool $draftVisible the principal may read the draft state of the item
+     *
+     * @return array<string, mixed>
+     */
+    public static function item(ContentItem $item, bool $draftVisible = true): array
     {
         return [
             'id' => $item->id->toString(),
@@ -46,8 +65,11 @@ final class ContentRepresentation
             'type' => $item->type,
             'locale' => $item->locale->value,
             'slug' => $item->slug->value,
-            'currentRevisionId' => $item->currentRevisionId?->toString(),
+            'state' => $draftVisible ? $item->state()->value : 'published',
+            'currentRevisionId' => $draftVisible ? $item->currentRevisionId?->toString() : null,
             'publishedRevisionId' => $item->publishedRevisionId?->toString(),
+            'publishedAt' => $item->publishedAt === null ? null : self::time($item->publishedAt),
+            'publishedBy' => $draftVisible ? $item->publishedBy?->toString() : null,
             'lockVersion' => $item->lockVersion,
             'createdAt' => self::time($item->createdAt),
             'updatedAt' => self::time($item->updatedAt),

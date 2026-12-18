@@ -29,7 +29,7 @@ final class ContentTypeListCommand extends ContentCommand
 
     protected function execute(ContentUseCases $useCases, Input $input, Output $output): int
     {
-        $types = $useCases->listTypes->execute();
+        $types = $useCases->listTypes->execute(self::operator());
         if ($types === []) {
             $output->message(ContentModule::OWNER, 'content.cli.info.none_found');
 

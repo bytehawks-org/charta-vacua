@@ -6,6 +6,8 @@ namespace ChartaVacua\Identity\Application;
 
 use ChartaVacua\Database\Connection;
 use ChartaVacua\Database\TransactionManager;
+use ChartaVacua\Identity\Audit\AuditActor;
+use ChartaVacua\Identity\Audit\AuditRecorder;
 use ChartaVacua\Identity\Domain\Password\PasswordHasher;
 use ChartaVacua\Identity\Domain\Password\PasswordPolicy;
 use ChartaVacua\Identity\IdentityErrorCode;
@@ -32,6 +34,7 @@ final readonly class RedeemPasswordResetToken
         private PasswordHasher $hasher,
         private CredentialRevoker $revoker,
         private Clock $clock,
+        private AuditRecorder $audit,
     ) {}
 
     /**
@@ -65,6 +68,8 @@ final readonly class RedeemPasswordResetToken
                 throw self::invalid();
             }
             $this->revoker->revokeSessions($connection, $user->id);
+            // The holder of the reset token acts as the user whose password changes.
+            $this->audit->record($connection, AuditActor::user($user->id), 'identity.password.reset', 'user', $user->id->toString());
         });
     }
 

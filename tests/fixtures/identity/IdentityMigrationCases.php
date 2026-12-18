@@ -83,7 +83,7 @@ abstract class IdentityMigrationCases extends TestCase
         $c = self::db()->connection();
 
         $tables = array_column($c->fetchAll("SELECT table_name FROM information_schema.tables WHERE table_name LIKE 'cv_identity_%' ORDER BY table_name"), 'table_name');
-        self::assertSame(['cv_identity_mfa_totp', 'cv_identity_password_reset', 'cv_identity_recovery_code', 'cv_identity_session', 'cv_identity_throttle', 'cv_identity_token', 'cv_identity_user'], $tables);
+        self::assertSame(['cv_identity_audit', 'cv_identity_mfa_totp', 'cv_identity_password_reset', 'cv_identity_recovery_code', 'cv_identity_role', 'cv_identity_role_permission', 'cv_identity_session', 'cv_identity_throttle', 'cv_identity_token', 'cv_identity_user', 'cv_identity_user_role'], $tables);
 
         $owners = array_column($c->fetchAll('SELECT DISTINCT owner FROM cv_core_migration ORDER BY owner'), 'owner');
         self::assertContains('charta/identity', $owners);
@@ -228,7 +228,7 @@ abstract class IdentityMigrationCases extends TestCase
             self::assertStringStartsWith('cv_identity_', (string) $row['source']);
             self::assertStringStartsWith('cv_identity_', (string) $row['target']);
         }
-        // password_reset, session, token, mfa_totp and recovery_code reference cv_identity_user.
-        self::assertCount(5, $rows);
+        // password_reset, session, token, mfa_totp and recovery_code reference cv_identity_user; user_role references user and role; role_permission references role.
+        self::assertCount(8, $rows);
     }
 }

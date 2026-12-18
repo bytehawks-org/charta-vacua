@@ -9,6 +9,7 @@ use ChartaVacua\Content\ContentErrorCode;
 use ChartaVacua\Content\ContentException;
 use ChartaVacua\Http\FieldError;
 use ChartaVacua\Http\HttpProblem;
+use ChartaVacua\Identity\Authz\AccessDenied;
 use ChartaVacua\Content\Application\ContentViolation;
 
 /**
@@ -18,8 +19,9 @@ use ChartaVacua\Content\Application\ContentViolation;
  * |------------------------------------------------------|--------|
  * | `item.not_found`, `revision.not_found`, `translation.missing` | 404 |
  * | `item.stale` (the `If-Match` version is not the current one)  | 412 |
- * | `slug.conflict`, `translation.exists`                          | 409 |
- * | `validation.failed`, `type.unknown`, `locale.*`, `slug.*` (other), `translation.group_unknown` | 422 |
+ * | `slug.conflict`, `translation.exists`, `publish.not_published` | 409 |
+ * | `identity.access.denied` (the principal can read the item but may not do this) | 403 |
+ * | `validation.failed`, `publish.invalid_revision`, `type.unknown`, `locale.*`, `slug.*` (other), `translation.group_unknown` | 422 |
  * | `pagination.*` (query parameters)                              | 400 |
  *
  * Any other code (a broken type file, for example) is not a client error: the
@@ -37,6 +39,9 @@ final class ApiProblems
         if ($e instanceof ValidationFailedException) {
             return new HttpProblem(422, ContentErrorCode::ValidationFailed, 'The content request is not valid.', self::fieldErrors($e->violations), previous: $e);
         }
+        if ($e instanceof AccessDenied) {
+            return new HttpProblem(403, $e->identityCode, 'Access denied.', previous: $e);
+        }
         if (!$e instanceof ContentException) {
             return null;
         }
@@ -44,11 +49,11 @@ final class ApiProblems
         $status = match ($code) {
             ContentErrorCode::ItemNotFound, ContentErrorCode::RevisionNotFound, ContentErrorCode::TranslationMissing => 404,
             ContentErrorCode::ItemStale => 412,
-            ContentErrorCode::SlugConflict, ContentErrorCode::TranslationExists => 409,
+            ContentErrorCode::SlugConflict, ContentErrorCode::TranslationExists, ContentErrorCode::PublishNotPublished => 409,
             ContentErrorCode::PaginationInvalidLimit, ContentErrorCode::PaginationInvalidCursor => 400,
             ContentErrorCode::TypeUnknown, ContentErrorCode::LocaleInvalid, ContentErrorCode::LocaleNotAllowed,
             ContentErrorCode::SlugEmpty, ContentErrorCode::SlugInvalid, ContentErrorCode::SlugTooLong,
-            ContentErrorCode::TranslationGroupUnknown, ContentErrorCode::ValidationFailed => 422,
+            ContentErrorCode::TranslationGroupUnknown, ContentErrorCode::PublishInvalidRevision, ContentErrorCode::ValidationFailed => 422,
             default => null,
         };
         if ($status === null) {
@@ -59,6 +64,7 @@ final class ApiProblems
             ContentErrorCode::LocaleInvalid, ContentErrorCode::LocaleNotAllowed => '/locale',
             ContentErrorCode::SlugEmpty, ContentErrorCode::SlugInvalid, ContentErrorCode::SlugTooLong, ContentErrorCode::SlugConflict => '/slug',
             ContentErrorCode::TranslationGroupUnknown, ContentErrorCode::TranslationExists => '/translationGroupId',
+            ContentErrorCode::PublishInvalidRevision => '/revision',
             default => null,
         };
 

@@ -63,6 +63,8 @@ abstract class ContentApiCases extends TestCase
         $this->app = $this->application();
         // The API needs authentication: create a synthetic user and sign in once per test.
         IdentityKit::useCases(self::db()->connection(), new FixedClock())->createUser->execute('editor', null, 'Editor', self::PASSWORD);
+        // Every existing API test runs as an editor (ADR-027 section 3): the permissions of the role are what the assertions need.
+        self::db()->connection()->execute("INSERT INTO cv_identity_user_role (user_id, role_key) SELECT id, 'editor' FROM cv_identity_user WHERE username = 'editor'");
         $login = $this->send('POST', '/api/v1/auth/login', '{"username":"editor","password":"' . self::PASSWORD . '"}', ['Content-Type' => 'application/json'], authenticated: false);
         self::assertSame(200, $login->getStatusCode(), (string) $login->getBody());
         $this->cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
@@ -614,5 +616,59 @@ abstract class ContentApiCases extends TestCase
         self::assertSame('content.item.not_found', self::data($response)['code']);
         self::assertSame('it', $response->getHeaderLine('Content-Language'));
         self::assertNotSame('', self::data($response)['title']);
+    }
+
+    // ------------------------------------------------------ publishing (ADR-027)
+
+    #[Test]
+    public function publishUnpublishAndPreviewFollowTheContract(): void
+    {
+        $id = self::idOf($this->create());
+        self::assertSame('draft', ContentKit::at(self::data($this->send('GET', "/api/v1/contents/$id")), 'item', 'state'));
+
+        $published = $this->send('POST', "/api/v1/contents/$id/publish", null, ['If-Match' => '"0"']);
+        self::assertSame(200, $published->getStatusCode(), (string) $published->getBody());
+        $this->contract->assertDocumented('POST', '/api/v1/contents/{id}/publish', $published);
+        self::assertSame('"1"', $published->getHeaderLine('ETag'));
+        self::assertSame('published', ContentKit::at(self::data($published), 'item', 'state'));
+        self::assertNotNull(ContentKit::at(self::data($published), 'item', 'publishedAt'));
+
+        $revised = $this->sendJson('POST', "/api/v1/contents/$id/revisions", ['title' => 'Two', 'document' => self::document('Two')], ['If-Match' => '"1"']);
+        self::assertSame(201, $revised->getStatusCode(), (string) $revised->getBody());
+        self::assertSame('published_with_changes', ContentKit::at(self::data($this->send('GET', "/api/v1/contents/$id")), 'item', 'state'));
+
+        $older = $this->sendJson('POST', "/api/v1/contents/$id/publish", ['revision' => 1], ['If-Match' => '"2"']);
+        self::assertSame(200, $older->getStatusCode(), (string) $older->getBody());
+        $this->contract->assertDocumented('POST', '/api/v1/contents/{id}/publish', $older);
+
+        $preview = $this->send('GET', "/api/v1/contents/$id/preview?revision=1");
+        self::assertSame(200, $preview->getStatusCode(), (string) $preview->getBody());
+        $this->contract->assertDocumented('GET', '/api/v1/contents/{id}/preview', $preview);
+        self::assertSame('private, no-store', $preview->getHeaderLine('Cache-Control'));
+        self::assertSame('published', ContentKit::at(self::data($preview), 'revision', 'kind'));
+
+        $unpublished = $this->send('POST', "/api/v1/contents/$id/unpublish", null, ['If-Match' => '"3"']);
+        self::assertSame(200, $unpublished->getStatusCode(), (string) $unpublished->getBody());
+        $this->contract->assertDocumented('POST', '/api/v1/contents/{id}/unpublish', $unpublished);
+        self::assertSame('draft', ContentKit::at(self::data($unpublished), 'item', 'state'));
+    }
+
+    #[Test]
+    public function publishNeedsAnIfMatchHeaderAndTheCurrentVersion(): void
+    {
+        $id = self::idOf($this->create());
+
+        $this->assertProblem($this->send('POST', "/api/v1/contents/$id/publish"), 'POST', '/api/v1/contents/{id}/publish', 428, 'http.precondition_required');
+        $this->assertProblem($this->send('POST', "/api/v1/contents/$id/publish", null, ['If-Match' => '"9"']), 'POST', '/api/v1/contents/{id}/publish', 412, 'content.item.stale');
+        $this->assertProblem($this->send('POST', "/api/v1/contents/$id/unpublish"), 'POST', '/api/v1/contents/{id}/unpublish', 428, 'http.precondition_required');
+    }
+
+    #[Test]
+    public function publishRefusesAnUnknownRevisionAndUnpublishRefusesADraft(): void
+    {
+        $id = self::idOf($this->create());
+
+        $this->assertProblem($this->sendJson('POST', "/api/v1/contents/$id/publish", ['revision' => 5], ['If-Match' => '"0"']), 'POST', '/api/v1/contents/{id}/publish', 422, 'content.publish.invalid_revision');
+        $this->assertProblem($this->send('POST', "/api/v1/contents/$id/unpublish", null, ['If-Match' => '"0"']), 'POST', '/api/v1/contents/{id}/unpublish', 409, 'content.publish.not_published');
     }
 }

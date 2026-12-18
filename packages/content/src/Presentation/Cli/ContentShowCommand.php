@@ -34,7 +34,7 @@ final class ContentShowCommand extends ContentCommand
 
     protected function execute(ContentUseCases $useCases, Input $input, Output $output): int
     {
-        $view = $useCases->get->execute(self::id($input, 'id'));
+        $view = $useCases->get->execute(self::operator(), self::id($input, 'id'));
         $item = $view->item;
         $revision = $view->revision;
         $rows = [

@@ -8,6 +8,7 @@ use ChartaVacua\Content\Application\ContentRepositories;
 use ChartaVacua\Content\ContentErrorCode;
 use ChartaVacua\Content\ContentException;
 use ChartaVacua\Content\Document\DocumentHasher;
+use ChartaVacua\Content\Domain\Content\ReadScope;
 use ChartaVacua\Content\Domain\Locale\ContentLocale;
 use ChartaVacua\Content\Domain\Slug\Slug;
 use ChartaVacua\Content\Infrastructure\Persistence\PgRepositoryFactory;
@@ -288,18 +289,18 @@ abstract class ContentRepositoryCases extends TestCase
         }
         sort($ids);
 
-        $all = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, null, null, 2));
+        $all = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, null, null, 2, ReadScope::drafts()));
         self::assertCount(3, $all, 'limit + 1 rows come back.');
         self::assertSame([$ids[0], $ids[1], $ids[2]], array_map(static fn($i): string => $i->id->toString(), $all));
 
-        $after = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, null, Uuid::parse($ids[1]), 10));
+        $after = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, null, Uuid::parse($ids[1]), 10, ReadScope::drafts()));
         self::assertSame([$ids[2], $ids[3], $ids[4]], array_map(static fn($i): string => $i->id->toString(), $after));
 
-        $pages = self::tx(static fn(ContentRepositories $r): array => $r->items->list('core/page', null, null, null, 10));
+        $pages = self::tx(static fn(ContentRepositories $r): array => $r->items->list('core/page', null, null, null, 10, ReadScope::drafts()));
         self::assertCount(2, $pages);
-        $italian = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, ContentLocale::fromString('it'), null, null, 10));
+        $italian = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, ContentLocale::fromString('it'), null, null, 10, ReadScope::drafts()));
         self::assertCount(1, $italian);
-        $group = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, $italian[0]->translationGroupId, null, 10));
+        $group = self::tx(static fn(ContentRepositories $r): array => $r->items->list(null, null, $italian[0]->translationGroupId, null, 10, ReadScope::drafts()));
         self::assertCount(1, $group);
     }
 
@@ -308,7 +309,7 @@ abstract class ContentRepositoryCases extends TestCase
     {
         self::store();
 
-        $rows = self::tx(static fn(ContentRepositories $r): array => $r->items->list("core/article' OR '1'='1", null, null, null, 10));
+        $rows = self::tx(static fn(ContentRepositories $r): array => $r->items->list("core/article' OR '1'='1", null, null, null, 10, ReadScope::drafts()));
 
         self::assertSame([], $rows);
     }

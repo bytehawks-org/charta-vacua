@@ -58,6 +58,22 @@
     "content.content.error.type_unreadable": "Un file di tipo di contenuto non può essere letto.",
     "content.type.label.article": "Articolo",
     "content.type.label.page": "Pagina",
-    "content.content.error.validation_failed": "Il contenuto non è valido."
+    "content.content.error.validation_failed": "Il contenuto non è valido.",
+    "content.cli.info.published": "Elemento {id} pubblicato (stato {state}, versione di blocco {lock}).",
+    "content.cli.info.unpublished": "Elemento {id} ritirato dalla pubblicazione (stato {state}, versione di blocco {lock}).",
+    "content.cli.label.publish_summary": "Pubblica la revisione corrente di un contenuto, o quella indicata con --revision.",
+    "content.cli.label.unpublish_summary": "Ritira un contenuto dalla pubblicazione (torna bozza).",
+    "content.cli.label.opt_revision": "Numero della revisione da pubblicare (predefinito: la revisione corrente).",
+    "content.permission.label.item_read": "Leggere i contenuti pubblicati",
+    "content.permission.label.draft_read": "Leggere bozze e revisioni di tutti i contenuti",
+    "content.permission.label.draft_read_own": "Leggere bozze e revisioni dei propri contenuti",
+    "content.permission.label.item_create": "Creare contenuti",
+    "content.permission.label.item_update": "Modificare tutti i contenuti",
+    "content.permission.label.item_update_own": "Modificare i propri contenuti",
+    "content.permission.label.item_delete": "Eliminare tutti i contenuti",
+    "content.permission.label.item_delete_own": "Eliminare i propri contenuti mai pubblicati",
+    "content.permission.label.item_publish": "Pubblicare e ritirare contenuti",
+    "content.content.error.publish_invalid_revision": "La revisione non esiste per questo contenuto.",
+    "content.content.error.publish_not_published": "Il contenuto non è pubblicato."
   }
 }

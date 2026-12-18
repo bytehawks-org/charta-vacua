@@ -110,6 +110,7 @@ abstract class IdentityMfaCases extends TestCase
             new StoredCredentialRevoker($repositories, $this->clock),
             $this->clock,
             'Charta Vacua',
+            IdentityKit::audit($this->transactions, $this->clock),
         );
     }
 
@@ -412,7 +413,7 @@ abstract class IdentityMfaCases extends TestCase
     {
         $repositories = new PgRepositoryFactory();
         $throttle = new ThrottleService($this->transactions, $repositories, $this->clock, SecretKey::fromBase64(TestSecretKey::BASE64));
-        $login = new Login($this->transactions, $repositories, IdentityKit::hasher(), $throttle, $this->sessions, $this->clock);
+        $login = new Login($this->transactions, $repositories, IdentityKit::hasher(), $throttle, $this->sessions, $this->clock, IdentityKit::audit($this->transactions, $this->clock));
 
         $plain = $login->execute('editor', self::PASSWORD, '192.0.2.1');
         self::assertFalse($plain->mfaRequired);
@@ -721,7 +722,7 @@ abstract class IdentityMfaCases extends TestCase
     public function tokenCreationAndRevocationFailForATotpUserWhoseSessionDidNotPassMfa(): void
     {
         $repositories = new PgRepositoryFactory();
-        $tokens = new AccessTokenService($this->transactions, $repositories, new RecentAuthentication($this->clock, new TotpMfaRequirement($this->transactions, $repositories)), $this->clock, 365);
+        $tokens = new AccessTokenService($this->transactions, $repositories, new RecentAuthentication($this->clock, new TotpMfaRequirement($this->transactions, $repositories)), $this->clock, 365, IdentityKit::audit($this->transactions, $this->clock));
 
         // Without TOTP, a fresh session is enough.
         $plain = $this->activePrincipal();
