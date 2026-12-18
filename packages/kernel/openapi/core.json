@@ -87,6 +87,19 @@
           "application/problem+json": { "schema": { "$ref": "#/components/schemas/Problem" } }
         }
       }
+    },
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "__Host-charta_session",
+        "description": "Server-side session cookie (ADR-025). Unsafe methods also need the `X-CSRF-Token` header and an allowed `Origin`."
+      },
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Personal access token (ADR-025). Accepted from a later task; declared here because only charta/core may define security schemes (ADR-010)."
+      }
     }
   }
 }

@@ -11,6 +11,7 @@ use ChartaVacua\Tests\Fixtures\Core\BrokenModule;
 use ChartaVacua\Tests\Fixtures\Core\Counter;
 use ChartaVacua\Tests\Fixtures\Core\GoodModule;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\TestSecretKey;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -48,7 +49,7 @@ final class ApplicationCliTest extends TestCase
         $err = fopen('php://memory', 'w+b');
         self::assertIsResource($out);
         self::assertIsResource($err);
-        $app = new Application($this->root->dir, $env, static function (string $line): void {});
+        $app = new Application($this->root->dir, [...TestSecretKey::env(), ...$env], static function (string $line): void {});
         $code = $app->runCli($argv, $out, $err);
         rewind($out);
         rewind($err);

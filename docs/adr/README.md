@@ -38,6 +38,9 @@ Each ADR records one decision, its context and its consequences. An ADR is bindi
 | [ADR-022](ADR-022-http-cli-entrypoints.md) | HTTP and CLI entrypoints, error responses (M0) | Accepted | R01, R09, R14 |
 | [ADR-023](ADR-023-database-package-migrator.md) | Database package and migrator (M1) | Accepted | R02, R08, R09 |
 | [ADR-024](ADR-024-content-module-m1.md) | Content module, content types and local API (M1) | Accepted | R01, R05, R08, R09, R14 |
+| [ADR-025](ADR-025-identity-authentication-m2.md) | Local identity, authentication and sessions (M2) | Accepted | R11, R12 |
+| [ADR-026](ADR-026-rbac-audit-m2.md) | Role-based authorization and audit log (M2) | Accepted | R09, R11 |
+| [ADR-027](ADR-027-publishing-preview-m2.md) | Publishing and protected preview (M2) | Accepted | R05, R11 |
 
 ## Template
 

@@ -1,0 +1,10 @@
+{
+    "manifest": 1,
+    "id": "charta/identity",
+    "version": "0.1.0-dev",
+    "kind": "module",
+    "entrypoint": "ChartaVacua\\Identity\\IdentityModule",
+    "requires": {
+        "charta/core": ">=0.1.0-dev"
+    }
+}

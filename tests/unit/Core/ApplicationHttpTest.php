@@ -11,6 +11,7 @@ use ChartaVacua\Kernel\Lifecycle\ComponentState;
 use ChartaVacua\Kernel\Lifecycle\JsonFileComponentStateStore;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
 use ChartaVacua\Tests\Fixtures\Core\FakeReadiness;
+use ChartaVacua\Tests\TestSecretKey;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\Test;
@@ -47,7 +48,7 @@ final class ApplicationHttpTest extends TestCase
      */
     private function app(array $env = []): Application
     {
-        return new Application($this->root->dir, $env, function (string $line): void {
+        return new Application($this->root->dir, [...TestSecretKey::env(), ...$env], function (string $line): void {
             $this->log[] = $line;
         }, $this->readiness);
     }

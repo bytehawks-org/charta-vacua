@@ -60,7 +60,7 @@ use Psr\Http\Message\StreamFactoryInterface;
  *
  * The settings (`core.content_settings`), the connection, the PSR-17 factories and the
  * OpenAPI document provider (`core.openapi_document`, a `Closure` that returns the text assembled from the module fragments) are defined by the composition root.
- * The exposure guard of the API is a middleware of the composition root, not of this module.
+ * Authentication of the API is a middleware of `charta/identity`, wired by the composition root, not part of this module.
  * Migrations are not registered here: the migrator reads
  * `migrations/pgsql/` of the module root (ADR-023).
  */

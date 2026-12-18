@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\OpenApi;
 
 use ChartaVacua\Core\Application;
+use ChartaVacua\Tests\TestSecretKey;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
 use ChartaVacua\Tests\Fixtures\Core\FakeReadiness;
 use ChartaVacua\Tests\Fixtures\OpenApi\ContractValidator;
@@ -41,7 +42,7 @@ final class ObservedResponseTest extends TestCase
      */
     private function app(array $env = []): Application
     {
-        return new Application($this->root->dir, $env, static function (string $line): void {}, new FakeReadiness());
+        return new Application($this->root->dir, [...TestSecretKey::env(), ...$env], static function (string $line): void {}, new FakeReadiness());
     }
 
     #[Test]

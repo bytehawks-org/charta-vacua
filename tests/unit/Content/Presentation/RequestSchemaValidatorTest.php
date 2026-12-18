@@ -17,7 +17,7 @@ final class RequestSchemaValidatorTest extends TestCase
     private static function validator(): RequestSchemaValidator
     {
         // The same assembly as the runtime: module fragments, no file under docs/.
-        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', ['charta/core', 'charta/content']);
+        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', \ChartaVacua\Core\Application::CORE_IDS);
 
         return new RequestSchemaValidator($generator->assemble(...));
     }
@@ -95,7 +95,7 @@ final class RequestSchemaValidatorTest extends TestCase
     public function theDocumentIsBuiltOnceAndOnlyOnFirstUse(): void
     {
         $calls = new \ArrayObject();
-        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', ['charta/core', 'charta/content']);
+        $generator = new DocumentGenerator(dirname(__DIR__, 4) . '/packages', \ChartaVacua\Core\Application::CORE_IDS);
         $validator = new RequestSchemaValidator(static function () use ($calls, $generator): string {
             $calls->append(1);
 

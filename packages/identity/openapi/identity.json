@@ -1,0 +1,1033 @@
+{
+    "fragment": 1,
+    "owner": "charta/identity",
+    "tags": [
+        {
+            "name": "auth",
+            "description": "Browser sessions, password login, password change, personal access tokens and TOTP multi-factor authentication (ADR-025)."
+        }
+    ],
+    "paths": {
+        "/api/v1/auth/login": {
+            "post": {
+                "operationId": "identity.login",
+                "summary": "Sign in with a password",
+                "description": "Public. Checks the throttle first, then the password. A wrong password, an unknown user and a disabled user all give the same 401. On success the response sets the session cookie `__Host-charta_session` (`Secure; HttpOnly; SameSite=Lax; Path=/`) and returns the CSRF token for the `X-CSRF-Token` header. A cookie that is sent with the request is replaced. If an `Origin` header is present it must be an allowed origin.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/LoginRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "Signed in.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "$ref": "#/components/headers/SetCookie"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout": {
+            "post": {
+                "operationId": "identity.logout",
+                "summary": "End the current session",
+                "description": "Needs a session cookie, `X-CSRF-Token` and an allowed `Origin`. Deletes the session and sends an expiring cookie.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The session ended.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "$ref": "#/components/headers/SetCookie"
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/logout-all": {
+            "post": {
+                "operationId": "identity.logout_all",
+                "summary": "End every session of the user",
+                "description": "Needs a session cookie, `X-CSRF-Token` and an allowed `Origin`. Deletes all sessions of the user, the current one too.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "All sessions ended.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "$ref": "#/components/headers/SetCookie"
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/session": {
+            "get": {
+                "operationId": "identity.session",
+                "summary": "Read the current session",
+                "description": "Public. Without a valid session it answers 200 with `authenticated` false. With one it returns the user and the CSRF token of the session.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [],
+                "responses": {
+                    "200": {
+                        "description": "The session state.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/SessionResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password": {
+            "post": {
+                "operationId": "identity.password.change",
+                "summary": "Change the own password",
+                "description": "Needs a session cookie, `X-CSRF-Token` and an allowed `Origin`. Checks the current password under the account throttle, applies the password policy, ends every other session and rotates the current one: the response sets a new cookie and returns a new CSRF token.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordChangeRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The password changed.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "$ref": "#/components/headers/SetCookie"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/PasswordChangeResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/password-reset": {
+            "post": {
+                "operationId": "identity.password.reset",
+                "summary": "Redeem a password reset token",
+                "description": "Public and throttled by client address. An unknown, expired or used token gives 400 `identity.reset.invalid_token`. On success every session of the user ends. If an `Origin` header is present it must be an allowed origin.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/PasswordResetRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "The password changed."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/tokens": {
+            "get": {
+                "operationId": "identity.token.list",
+                "summary": "List own personal access tokens",
+                "description": "Needs a browser session that authenticated in the last 10 minutes (and passed MFA when enabled); a bearer token gets 403 `identity.auth.reauthentication_required`. Returns the tokens that are not revoked. The token string and its hash are never returned.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The tokens.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TokenList"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "post": {
+                "operationId": "identity.token.create",
+                "summary": "Create a personal access token",
+                "description": "Needs a session cookie, `X-CSRF-Token`, an allowed `Origin` and a session that authenticated in the last 10 minutes (else 403 `identity.auth.reauthentication_required`). Expiry is `expiresInDays` or `expiresAt`, not both; default 90 days, at most `identity.token.max_days`. `permissions` is an optional list of `<module>.<resource>.<action>` strings: it only narrows what the user may do, and takes effect with the authorization task. The token string is in the response once and is never shown again. Use it as `Authorization: Bearer cvpat_...`.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TokenCreateRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "201": {
+                        "description": "The token was created.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TokenCreated"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/tokens/{id}": {
+            "delete": {
+                "operationId": "identity.token.revoke",
+                "summary": "Revoke an own personal access token",
+                "description": "Same session rules as creation. The token of another user gives 404 `identity.token.not_found`. Revoking an already revoked own token succeeds.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "parameters": [
+                    {
+                        "name": "id",
+                        "in": "path",
+                        "required": true,
+                        "description": "Token ID.",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "The token is revoked."
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "404": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/mfa": {
+            "post": {
+                "operationId": "identity.mfa.verify",
+                "summary": "Complete a sign-in with the second factor",
+                "description": "For a session in the `mfa_pending` state (login returned `mfaRequired: true`; the state lasts 5 minutes). Send `code` (TOTP) or `recoveryCode`, not both. A recovery code works once. On success the session is replaced: the response sets a new cookie and returns a new CSRF token. A wrong code gives 401 `identity.mfa.invalid_code` and counts against the account: after 5 failures in 15 minutes the answer is 429 with `Retry-After`. A session that is not waiting for a second factor gets 409 `identity.mfa.not_pending`.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MfaFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The second factor is valid.",
+                        "headers": {
+                            "Set-Cookie": {
+                                "$ref": "#/components/headers/SetCookie"
+                            }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/LoginResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/mfa/totp": {
+            "post": {
+                "operationId": "identity.mfa.totp.begin",
+                "summary": "Start a TOTP enrolment",
+                "description": "Creates a new secret for an authenticator app (RFC 6238: SHA-1, 6 digits, 30 seconds) and stores it, encrypted, as a pending enrolment. Calling it again replaces a pending secret. The secret and the `otpauth://` URI are in this response only. The enrolment is active after `confirm`. Needs a session cookie, `X-CSRF-Token`, an allowed `Origin` and a session that authenticated in the last 10 minutes (else 403 `identity.auth.reauthentication_required`). Multi-factor authentication that is already enabled gives 409 `identity.mfa.already_enabled`.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "The pending enrolment.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/TotpEnrolmentResponse"
+                                }
+                            }
+                        }
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            },
+            "delete": {
+                "operationId": "identity.mfa.totp.disable",
+                "summary": "Turn TOTP off",
+                "description": "Deletes the secret and every recovery code. Needs a current TOTP `code` or an unused `recoveryCode` in the body (one of them). Needs a session cookie, `X-CSRF-Token`, an allowed `Origin` and a session that authenticated in the last 10 minutes (else 403 `identity.auth.reauthentication_required`). A wrong code gives 422 `identity.mfa.invalid_code` and counts against the account (429 after 5 failures in 15 minutes). Without an active enrolment: 409 `identity.mfa.not_enrolled`.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MfaFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "204": {
+                        "description": "TOTP is off."
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/mfa/totp/confirm": {
+            "post": {
+                "operationId": "identity.mfa.totp.confirm",
+                "summary": "Confirm a TOTP enrolment",
+                "description": "Checks the first code from the authenticator app, activates the enrolment and issues 10 recovery codes (`xxxxx-xxxxx`). The codes are in this response only; each works once. Needs a session cookie, `X-CSRF-Token`, an allowed `Origin` and a session that authenticated in the last 10 minutes (else 403 `identity.auth.reauthentication_required`). Without a pending enrolment: 409 `identity.mfa.not_enrolled`; already active: 409 `identity.mfa.already_enabled`. A wrong code gives 422 `identity.mfa.invalid_code`, counted like a login failure.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/TotpConfirmRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The enrolment is active.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RecoveryCodesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        },
+        "/api/v1/auth/mfa/recovery-codes": {
+            "post": {
+                "operationId": "identity.mfa.recovery_codes.regenerate",
+                "summary": "Replace the recovery codes",
+                "description": "Issues 10 new recovery codes and deletes the old ones. Needs a current TOTP `code` or an unused `recoveryCode` in the body (one of them). Needs a session cookie, `X-CSRF-Token`, an allowed `Origin` and a session that authenticated in the last 10 minutes (else 403 `identity.auth.reauthentication_required`). The new codes are in this response only.",
+                "tags": [
+                    "auth"
+                ],
+                "security": [
+                    {
+                        "sessionCookie": []
+                    }
+                ],
+                "requestBody": {
+                    "required": true,
+                    "content": {
+                        "application/json": {
+                            "schema": {
+                                "$ref": "#/components/schemas/MfaFactorRequest"
+                            }
+                        }
+                    }
+                },
+                "responses": {
+                    "200": {
+                        "description": "The new recovery codes.",
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "$ref": "#/components/schemas/RecoveryCodesResponse"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "401": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "403": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "409": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "415": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "422": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "429": {
+                        "$ref": "#/components/responses/Problem"
+                    },
+                    "default": {
+                        "$ref": "#/components/responses/Problem"
+                    }
+                }
+            }
+        }
+    },
+    "components": {
+        "schemas": {
+            "LoginRequest": {
+                "type": "object",
+                "required": [
+                    "username",
+                    "password"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "username": {
+                        "type": "string"
+                    },
+                    "password": {
+                        "type": "string"
+                    }
+                }
+            },
+            "UserSummary": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "username",
+                    "displayName"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "username": {
+                        "type": "string"
+                    },
+                    "displayName": {
+                        "type": "string"
+                    }
+                }
+            },
+            "LoginResponse": {
+                "type": "object",
+                "required": [
+                    "user",
+                    "csrfToken",
+                    "mfaRequired"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "user": {
+                        "$ref": "#/components/schemas/UserSummary"
+                    },
+                    "csrfToken": {
+                        "type": "string"
+                    },
+                    "mfaRequired": {
+                        "type": "boolean"
+                    }
+                }
+            },
+            "SessionResponse": {
+                "type": "object",
+                "required": [
+                    "authenticated"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "authenticated": {
+                        "type": "boolean"
+                    },
+                    "user": {
+                        "$ref": "#/components/schemas/UserSummary"
+                    },
+                    "csrfToken": {
+                        "type": "string"
+                    },
+                    "mfaRequired": {
+                        "type": "boolean"
+                    },
+                    "mfaEnabled": {
+                        "type": "boolean",
+                        "description": "True when the user has a confirmed TOTP enrolment. Present when `authenticated` is true."
+                    }
+                }
+            },
+            "PasswordChangeRequest": {
+                "type": "object",
+                "required": [
+                    "currentPassword",
+                    "newPassword"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "currentPassword": {
+                        "type": "string"
+                    },
+                    "newPassword": {
+                        "type": "string"
+                    }
+                }
+            },
+            "PasswordChangeResponse": {
+                "type": "object",
+                "required": [
+                    "csrfToken"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "csrfToken": {
+                        "type": "string"
+                    }
+                }
+            },
+            "PasswordResetRequest": {
+                "type": "object",
+                "required": [
+                    "token",
+                    "newPassword"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "token": {
+                        "type": "string"
+                    },
+                    "newPassword": {
+                        "type": "string"
+                    }
+                }
+            },
+            "TokenView": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "prefix",
+                    "permissions",
+                    "createdAt",
+                    "expiresAt",
+                    "lastUsedAt"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "prefix": {
+                        "type": "string"
+                    },
+                    "permissions": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    }
+                }
+            },
+            "TokenList": {
+                "type": "object",
+                "required": [
+                    "items"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "items": {
+                        "type": "array",
+                        "items": {
+                            "$ref": "#/components/schemas/TokenView"
+                        }
+                    }
+                }
+            },
+            "TokenCreateRequest": {
+                "type": "object",
+                "required": [
+                    "name"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 100
+                    },
+                    "expiresInDays": {
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 365
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "permissions": {
+                        "type": "array",
+                        "maxItems": 100,
+                        "items": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "TokenCreated": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "name",
+                    "prefix",
+                    "permissions",
+                    "createdAt",
+                    "expiresAt",
+                    "lastUsedAt",
+                    "token"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "id": {
+                        "type": "string"
+                    },
+                    "name": {
+                        "type": "string"
+                    },
+                    "prefix": {
+                        "type": "string"
+                    },
+                    "permissions": {
+                        "type": [
+                            "array",
+                            "null"
+                        ],
+                        "items": {
+                            "type": "string"
+                        }
+                    },
+                    "createdAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "expiresAt": {
+                        "type": "string",
+                        "format": "date-time"
+                    },
+                    "lastUsedAt": {
+                        "type": [
+                            "string",
+                            "null"
+                        ],
+                        "format": "date-time"
+                    },
+                    "token": {
+                        "type": "string",
+                        "description": "The token string, shown once."
+                    }
+                }
+            },
+            "MfaFactorRequest": {
+                "type": "object",
+                "additionalProperties": false,
+                "description": "Exactly one of `code` and `recoveryCode`.",
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "The 6-digit code of the authenticator app."
+                    },
+                    "recoveryCode": {
+                        "type": "string",
+                        "description": "An unused recovery code, with or without the dash."
+                    }
+                }
+            },
+            "TotpConfirmRequest": {
+                "type": "object",
+                "required": [
+                    "code"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "code": {
+                        "type": "string",
+                        "description": "The 6-digit code of the authenticator app."
+                    }
+                }
+            },
+            "TotpEnrolmentResponse": {
+                "type": "object",
+                "required": [
+                    "secret",
+                    "otpauthUri"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "secret": {
+                        "type": "string",
+                        "description": "The TOTP secret as base32 text (32 characters). Shown once."
+                    },
+                    "otpauthUri": {
+                        "type": "string",
+                        "description": "The `otpauth://totp/...` URI for a QR code. Holds the secret. Shown once."
+                    }
+                }
+            },
+            "RecoveryCodesResponse": {
+                "type": "object",
+                "required": [
+                    "recoveryCodes"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                    "recoveryCodes": {
+                        "type": "array",
+                        "minItems": 10,
+                        "maxItems": 10,
+                        "items": {
+                            "type": "string"
+                        },
+                        "description": "Ten one-time codes, `xxxxx-xxxxx`. Shown once."
+                    }
+                }
+            }
+        },
+        "headers": {
+            "SetCookie": {
+                "description": "Sets or clears the session cookie `__Host-charta_session`.",
+                "schema": {
+                    "type": "string"
+                }
+            }
+        }
+    }
+}

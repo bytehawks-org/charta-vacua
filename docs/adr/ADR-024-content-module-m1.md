@@ -80,7 +80,7 @@ The core block catalogue of M1 is `core/paragraph`, `core/heading` (levels 2–6
 - Pagination: `limit` (default 20, maximum 100) and an opaque `cursor`. Items are ordered by ID, which is time-ordered (UUIDv7).
 - Validation errors: 422 problem+json with `errors` (JSON pointer and code, never the submitted value, ADR-022). A missing `If-Match` gives 428, and a stale one gives 412.
 - Request bodies are validated with JSON Schemas taken from the OpenAPI fragments, so the document and the validation cannot diverge.
-- **Exposure guard.** Until M2, every `/api/` route answers 403 `http.api_disabled`, unless `http.api.unauthenticated_local` is true. That flag is false by default, and the example configuration explains that it is for local development only. The development `web` service already binds to `127.0.0.1`. `/healthz` and `/readyz` are not affected.
+- **Exposure guard.** Superseded in M2: the guard flag `http.api.unauthenticated_local` was removed, and every `/api/v1` operation now needs a session or a token ([ADR-025](ADR-025-identity-authentication-m2.md) sections 4 and 8). The text above describes M1 only.
 
 ### 7. CLI
 
@@ -103,7 +103,7 @@ The core block catalogue of M1 is `core/paragraph`, `core/heading` (levels 2–6
 
 ## Security and portability implications
 
-- The API has no authentication in M1. The exposure guard and the default-off flag keep it closed (THREAT-MODEL TM-08 is an M2 control). The M1 slice is never deployed outside development.
+- The API had no authentication in M1; the exposure guard and the default-off flag kept it closed. Both were replaced in M2 by authentication ([ADR-025](ADR-025-identity-authentication-m2.md)).
 - Every list operation is paginated (TM-25). Every query binds its values (TM-22).
 - Content text is stored as data. Nothing is rendered or executed in M1.
 

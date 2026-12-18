@@ -10,6 +10,7 @@ use ChartaVacua\Kernel\Configuration\ConfigErrorCode;
 use ChartaVacua\Kernel\Configuration\ConfigLoader;
 use ChartaVacua\Kernel\Configuration\InvalidConfiguration;
 use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
+use ChartaVacua\Tests\TestSecretKey;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -145,7 +146,7 @@ final class ContentSettingsTest extends TestCase
         try {
             copy($root . '/config/charta.example.json', $dir . '/config/charta.json');
 
-            $settings = SettingsLoader::load($dir, []);
+            $settings = SettingsLoader::load($dir, TestSecretKey::env());
 
             self::assertSame('en', $settings->content->policy->default->value);
         } finally {

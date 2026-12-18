@@ -31,8 +31,8 @@ use Psr\Http\Message\StreamFactoryInterface;
  * is its lock version in quotes; `If-Match` carries it back.
  *
  * Failures are thrown as {@see HttpProblem} and rendered by the error middleware.
- * The exposure guard (`http.api.unauthenticated_local`) runs before routing and
- * is not part of this class.
+ * Authentication, CSRF and Origin checks run before routing in the authentication
+ * middleware of `charta/identity` and are not part of this class.
  */
 final class ContentApi
 {

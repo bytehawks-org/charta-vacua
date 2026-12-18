@@ -6,6 +6,7 @@ namespace ChartaVacua\Tests\Fixtures\Content;
 
 use ChartaVacua\Core\Application;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\TestSecretKey;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 
@@ -66,7 +67,7 @@ abstract class ContentCliCases extends TestCase
         $err = fopen('php://memory', 'w+b');
         self::assertIsResource($out);
         self::assertIsResource($err);
-        $env = [...($withDatabase ? self::db()->env() : []), ...$extraEnv];
+        $env = [...TestSecretKey::env(), ...($withDatabase ? self::db()->env() : []), ...$extraEnv];
         $code = (new Application($this->project->dir, $env, static function (string $line): void {}))->runCli($argv, $out, $err);
         rewind($out);
         rewind($err);

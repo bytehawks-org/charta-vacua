@@ -6,9 +6,13 @@ namespace ChartaVacua\Core;
 
 use ChartaVacua\Content\ContentSettings;
 use ChartaVacua\Database\DatabaseSettings;
+use ChartaVacua\Http\HttpSettings;
 use ChartaVacua\I18n\LocaleTag;
+use ChartaVacua\Identity\IdentityConfigSchema;
+use ChartaVacua\Identity\IdentitySettings;
 use ChartaVacua\Kernel\Configuration\ConfigErrorCode;
 use ChartaVacua\Kernel\Configuration\ConfigLoader;
+use ChartaVacua\Kernel\Configuration\ConfigSchema;
 use ChartaVacua\Kernel\Configuration\Configuration;
 use ChartaVacua\Kernel\Configuration\ConfigViolation;
 use ChartaVacua\Kernel\Configuration\InvalidConfiguration;
@@ -20,7 +24,10 @@ use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
  * a relative `kernel.state_dir` is resolved against the project root, and
  * the locale settings must be valid BCP 47 tags with the default among the
  * supported ones. The content locale settings are checked by
- * {@see ContentSettings::fromConfiguration()}.
+ * {@see ContentSettings::fromConfiguration()}, the origin and proxy lists by
+ * {@see HttpSettings::fromConfiguration()}. The identity keys (`app.secret_key`,
+ * `identity.password.argon2.*`) are added to the schema and checked by
+ * {@see IdentitySettings::fromConfiguration()}.
  */
 final class SettingsLoader
 {
@@ -38,7 +45,7 @@ final class SettingsLoader
     {
         $file = $projectRoot . '/' . self::FILE;
         $config = (new ConfigLoader())->load(
-            KernelConfigSchema::create(),
+            new ConfigSchema([...KernelConfigSchema::options(), ...IdentityConfigSchema::options()]),
             is_file($file) ? $file : null,
             $env,
         );
@@ -69,7 +76,8 @@ final class SettingsLoader
             $config->int(KernelConfigSchema::MAX_BODY_BYTES),
             DatabaseSettings::fromConfiguration($config),
             ContentSettings::fromConfiguration($config),
-            $config->bool(KernelConfigSchema::API_UNAUTHENTICATED_LOCAL),
+            IdentitySettings::fromConfiguration($config),
+            HttpSettings::fromConfiguration($config),
         );
     }
 

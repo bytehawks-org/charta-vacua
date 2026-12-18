@@ -8,6 +8,7 @@ use ChartaVacua\Core\Application;
 use ChartaVacua\Database\Uuid;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
 use ChartaVacua\Tests\Fixtures\Database\TestDatabase;
+use ChartaVacua\Tests\TestSecretKey;
 use Nyholm\Psr7\ServerRequest;
 use PDO;
 use PDOException;
@@ -61,6 +62,7 @@ abstract class ContentMigrationCases extends TestCase
             'CHARTA_DATABASE__NAME' => $db->name,
             'CHARTA_DATABASE__USER' => $db->user(),
             'CHARTA_DATABASE__PASSWORD' => $db->password(),
+            ...TestSecretKey::env(),
         ];
     }
 
@@ -186,9 +188,18 @@ abstract class ContentMigrationCases extends TestCase
         $pdo = $this->migrate();
 
         $rows = self::rows($pdo, 'SELECT owner, version FROM cv_core_migration ORDER BY owner, version');
-        self::assertCount(1, $rows);
+        // `charta/identity` migrates before `charta/content` (content requires it); the rows are ordered by owner.
+        self::assertCount(5, $rows);
         self::assertSame('charta/content', $rows[0]['owner']);
         self::assertSame(1, (int) (is_scalar($rows[0]['version']) ? $rows[0]['version'] : -1));
+        self::assertSame('charta/identity', $rows[1]['owner']);
+        self::assertSame(1, (int) (is_scalar($rows[1]['version']) ? $rows[1]['version'] : -1));
+        self::assertSame('charta/identity', $rows[2]['owner']);
+        self::assertSame(2, (int) (is_scalar($rows[2]['version']) ? $rows[2]['version'] : -1));
+        self::assertSame('charta/identity', $rows[3]['owner']);
+        self::assertSame(3, (int) (is_scalar($rows[3]['version']) ? $rows[3]['version'] : -1));
+        self::assertSame('charta/identity', $rows[4]['owner']);
+        self::assertSame(4, (int) (is_scalar($rows[4]['version']) ? $rows[4]['version'] : -1));
 
         [$code, $out] = $this->cli(['migrate']);
         self::assertSame(0, $code);

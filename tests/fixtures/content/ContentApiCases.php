@@ -6,6 +6,8 @@ namespace ChartaVacua\Tests\Fixtures\Content;
 
 use ChartaVacua\Core\Application;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\Fixtures\Identity\IdentityKit;
+use ChartaVacua\Tests\Fixtures\Kernel\FixedClock;
 use ChartaVacua\Tests\Fixtures\OpenApi\ContractValidator;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\Test;
@@ -16,6 +18,8 @@ require_once __DIR__ . '/ContentDatabase.php';
 require_once __DIR__ . '/ContentKit.php';
 require_once __DIR__ . '/../core/Support.php';
 require_once __DIR__ . '/../openapi/ContractValidator.php';
+require_once __DIR__ . '/../identity/IdentityKit.php';
+require_once __DIR__ . '/../kernel/Support.php';
 
 /**
  * Contract tests of the `/api/v1` content API (ADR-024 section 6, ADR-010 rev. 2):
@@ -25,12 +29,16 @@ require_once __DIR__ . '/../openapi/ContractValidator.php';
 abstract class ContentApiCases extends TestCase
 {
     private const string DOCUMENT_FILE = __DIR__ . '/../../../docs/api/openapi.json';
+    private const string SITE_ORIGIN = 'https://cms.example.com';
+    private const string PASSWORD = 'correct horse battery staple';
 
     private static ?ContentDatabase $db = null;
 
     private ProjectRoot $project;
     private ContractValidator $contract;
     private Application $app;
+    private string $cookie = '';
+    private string $csrf = '';
 
     abstract protected static function dsnVariable(): string;
 
@@ -49,10 +57,16 @@ abstract class ContentApiCases extends TestCase
     {
         self::db()->clear();
         $this->project = new ProjectRoot();
-        $this->project->config('{"i18n": {"supported_locales": ["en", "it"]}, "content": {"locales": ["en", "it"], "default_locale": "en"}}');
+        $this->project->config('{"i18n": {"supported_locales": ["en", "it"]}, "content": {"locales": ["en", "it"], "default_locale": "en"}, "http": {"allowed_origins": ["' . self::SITE_ORIGIN . '"]}}');
         // The API builds its request schemas from the module fragments: the project root has no docs/ directory.
         $this->contract = new ContractValidator(self::DOCUMENT_FILE);
-        $this->app = $this->application(true);
+        $this->app = $this->application();
+        // The API needs authentication: create a synthetic user and sign in once per test.
+        IdentityKit::useCases(self::db()->connection(), new FixedClock())->createUser->execute('editor', null, 'Editor', self::PASSWORD);
+        $login = $this->send('POST', '/api/v1/auth/login', '{"username":"editor","password":"' . self::PASSWORD . '"}', ['Content-Type' => 'application/json'], authenticated: false);
+        self::assertSame(200, $login->getStatusCode(), (string) $login->getBody());
+        $this->cookie = explode(';', $login->getHeaderLine('Set-Cookie'))[0];
+        $this->csrf = self::text(self::data($login)['csrfToken']);
     }
 
     protected function tearDown(): void
@@ -65,12 +79,15 @@ abstract class ContentApiCases extends TestCase
         return self::$db ?? throw new \LogicException('No database.');
     }
 
-    private function application(bool $apiEnabled): Application
+    private function application(): Application
     {
-        $env = self::db()->env();
-        if ($apiEnabled) {
-            $env['CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL'] = 'true';
-        }
+        // A cheap Argon2id configuration keeps the login fast.
+        $env = [
+            ...self::db()->env(),
+            'CHARTA_IDENTITY__PASSWORD__ARGON2__MEMORY_COST' => '64',
+            'CHARTA_IDENTITY__PASSWORD__ARGON2__TIME_COST' => '1',
+            'CHARTA_IDENTITY__PASSWORD__ARGON2__THREADS' => '1',
+        ];
 
         return new Application($this->project->dir, $env, static function (string $line): void {});
     }
@@ -78,9 +95,16 @@ abstract class ContentApiCases extends TestCase
     /**
      * @param array<string, string> $headers
      * @param string|null $body raw body text
+     * @param bool $authenticated send the session cookie and, for an unsafe method, the CSRF token and the Origin header
      */
-    private function send(string $method, string $target, ?string $body = null, array $headers = [], ?Application $app = null): ResponseInterface
+    private function send(string $method, string $target, ?string $body = null, array $headers = [], bool $authenticated = true): ResponseInterface
     {
+        if ($authenticated) {
+            $headers += ['Cookie' => $this->cookie];
+            if (!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true)) {
+                $headers += ['X-CSRF-Token' => $this->csrf, 'Origin' => self::SITE_ORIGIN];
+            }
+        }
         $url = parse_url($target);
         $request = new ServerRequest($method, $target, $headers, $body);
         if (isset($url['query'])) {
@@ -88,7 +112,7 @@ abstract class ContentApiCases extends TestCase
             $request = $request->withQueryParams($query);
         }
 
-        return ($app ?? $this->app)->handleHttp($request);
+        return $this->app->handleHttp($request);
     }
 
     /**
@@ -224,12 +248,16 @@ abstract class ContentApiCases extends TestCase
         self::assertSame($code, self::data($response)['code']);
     }
 
-    // ------------------------------------------------------------ guard
+    // ------------------------------------------------------ authentication
 
+    /**
+     * Replaces the three M1 guard tests (`everyOperationIsForbiddenWhileTheGuardIsOn`,
+     * `theGuardAlsoCoversUnknownApiPathsAndSparesTheProbes`, `theApiIsOffByDefault`): the same eight operations,
+     * the unknown path and the probes, now behind authentication (401 instead of 403).
+     */
     #[Test]
-    public function everyOperationIsForbiddenWhileTheGuardIsOn(): void
+    public function everyOperationNeedsAuthentication(): void
     {
-        $off = $this->application(false);
         $id = 'a5e26a9e-9f5c-7c3a-8f26-0123456789ab';
         $cases = [
             ['GET', '/api/v1/content-types', '/api/v1/content-types'],
@@ -242,39 +270,25 @@ abstract class ContentApiCases extends TestCase
             ['GET', "/api/v1/contents/$id/revisions/1", '/api/v1/contents/{id}/revisions/{number}'],
         ];
         foreach ($cases as [$method, $target, $template]) {
-            $response = $this->send($method, $target, $method === 'POST' ? '{}' : null, ['Content-Type' => 'application/json'], $off);
+            $response = $this->send($method, $target, $method === 'POST' ? '{}' : null, ['Content-Type' => 'application/json'], authenticated: false);
 
-            $this->assertProblem($response, $method, $template, 403, 'http.api_disabled');
+            $this->assertProblem($response, $method, $template, 401, 'identity.auth.required', declared: false);
             self::assertStringNotContainsString('PDO', (string) $response->getBody());
         }
     }
 
     #[Test]
-    public function theGuardAlsoCoversUnknownApiPathsAndSparesTheProbes(): void
+    public function unknownApiPathsAreUnauthorizedAndTheProbesStayOpen(): void
     {
-        $off = $this->application(false);
+        $unknown = $this->send('GET', '/api/v1/nothing-here', null, [], authenticated: false);
+        $probe = $this->send('GET', '/readyz', null, [], authenticated: false);
+        $health = $this->send('GET', '/healthz', null, [], authenticated: false);
 
-        $unknown = $this->send('GET', '/api/v1/nothing-here', null, [], $off);
-        $probe = $this->send('GET', '/readyz', null, [], $off);
-        $health = $this->send('GET', '/healthz', null, [], $off);
-
-        self::assertSame(403, $unknown->getStatusCode());
-        self::assertSame('http.api_disabled', self::data($unknown)['code']);
+        self::assertSame(401, $unknown->getStatusCode());
+        self::assertSame('identity.auth.required', self::data($unknown)['code']);
         self::assertSame(200, $probe->getStatusCode());
         self::assertSame(200, $health->getStatusCode());
         $this->contract->assertDocumented('GET', '/readyz', $probe);
-    }
-
-    #[Test]
-    public function theApiIsOffByDefault(): void
-    {
-        $default = new Application($this->project->dir, self::db()->env(), static function (string $line): void {});
-
-        $response = $this->send('GET', '/api/v1/contents', null, [], $default);
-
-        self::assertSame(403, $response->getStatusCode());
-        self::assertSame('http.api_disabled', self::data($response)['code']);
-        self::assertSame('application/problem+json', $response->getHeaderLine('Content-Type'));
     }
 
     // -------------------------------------------------------- happy path

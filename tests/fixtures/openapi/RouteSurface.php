@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Fixtures\OpenApi;
 
 use ChartaVacua\Content\ContentModule;
+use ChartaVacua\Identity\IdentityModule;
 use ChartaVacua\Core\CoreModule;
 use ChartaVacua\Http\Route;
 use ChartaVacua\Http\RouteCollector;
@@ -26,7 +27,7 @@ final class RouteSurface
     private const array HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 
     /**
-     * Routes in `http.routes` after a real kernel boot of the core modules (`charta/core`, `charta/content`) and the given extension manifests.
+     * Routes in `http.routes` after a real kernel boot of the core modules (`charta/core`, `charta/identity`, `charta/content`) and the given extension manifests.
      *
      * @param list<string> $extensionManifests paths of non-core `module.json` files
      *
@@ -44,7 +45,7 @@ final class RouteSurface
         $services->singleton(CoreModule::OWNER, 'core.response_factory', static fn(): Psr17Factory => $factory);
         $services->singleton(CoreModule::OWNER, 'core.stream_factory', static fn(): Psr17Factory => $factory);
 
-        (new Kernel([CoreModule::OWNER => $packagesDir . '/kernel/module.json', ContentModule::OWNER => $packagesDir . '/content/module.json'], $extensionManifests, $store, $stateDir, $services, $registries))->boot();
+        (new Kernel([CoreModule::OWNER => $packagesDir . '/kernel/module.json', IdentityModule::OWNER => $packagesDir . '/identity/module.json', ContentModule::OWNER => $packagesDir . '/content/module.json'], $extensionManifests, $store, $stateDir, $services, $registries))->boot();
 
         $routes = [];
         foreach ($registries->entries(RouteCollector::REGISTRY) as $route) {

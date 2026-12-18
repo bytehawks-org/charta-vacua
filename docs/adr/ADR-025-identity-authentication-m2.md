@@ -1,6 +1,6 @@
 # ADR-025: Local identity, authentication and sessions (M2)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-15
 - **Requirements:** R11, R12
 - **Refines:** [ADR-007](ADR-007-identity-authentication-rbac.md) open points "session storage and lifetime, logout and revocation semantics, MFA"
@@ -104,3 +104,21 @@ Password hashing and rehash; policy limits; login success and failure with ident
 - Key rotation procedure for `app.secret_key` (the key identifier is ready).
 - Email-based password reset (M3, with mail delivery).
 - WebAuthn and passkeys (after M2).
+
+## Implementation notes (M2)
+
+- **Code and migrations.** `packages/identity` (module `charta/identity`, core, loaded before `charta/content`). Migrations `0001_users` to `0004_mfa` create `cv_identity_user`, `cv_identity_password_reset`, `cv_identity_session`, `cv_identity_throttle`, `cv_identity_token`, `cv_identity_mfa_totp` and `cv_identity_recovery_code`. The tables are new; no existing table changed.
+- **Secret key.** The environment variable is `CHARTA_APP__SECRET_KEY` (the loader rule of the README). `app.secret_key` is env-only: a value in the JSON file fails with `kernel.config.env_only`. It must be base64 of exactly 32 bytes. Every command that loads settings needs it, including `migrate` and `user:*`. Subkeys (`SecretKey::derive()`) separate the uses: the throttle HMAC and the TOTP cipher.
+- **Reset tokens.** No HTTP endpoint issues a reset token. The operator issues one from the CLI (`user:password:reset <username>` without `--set`, or `user:create` without a password on stdin). Email delivery is M3. The token is valid for one hour (`ResetTokens::LIFETIME_SECONDS`). Issuing a new token does not invalidate earlier unused tokens.
+- **Throttling.** Four scopes (`ThrottleScope`), each a fixed 15-minute window that starts with the first failure. Login: 5 failures per account and 20 per address. MFA (`mfa` scope, keyed by account): 5. Password reset (`reset` scope, keyed by address only): 10. Keys are HMACs, so no address or username is stored in clear. The reset endpoint does not use the login counters.
+- **Sessions.** Token format: 32 random bytes, base64url, 43 characters. Only the SHA-256 hash is stored. The last-activity time is written at most once per 60 seconds (`SessionService::TOUCH_INTERVAL`). Rotation deletes the old row in the same transaction. On a password change, the other sessions are deleted and the current session is rotated. A password set by the operator or a password reset deletes all sessions, with no rotation. The MFA reset command also deletes all sessions of the user.
+- **Public operations.** Anonymous: `POST /api/v1/auth/login`, `GET /api/v1/auth/session`, `POST /api/v1/auth/password-reset`. A session in the MFA step may also call `POST /api/v1/auth/mfa` and `POST /api/v1/auth/logout`. The list is literal (`PublicOperations`), so an unknown path under `/api` also returns 401.
+- **Origin.** An unsafe request without an `Origin` header is allowed on a public operation and refused (403) on an authenticated one.
+- **Tokens.** The format is `cvpat_` plus 43 base64url characters; the stored prefix is the first 12 characters. The default expiry is 90 days (`AccessTokenService::DEFAULT_DAYS`); `identity.token.max_days` (default 365, maximum 365) limits it. Token creation and revocation need a session that authenticated within 10 minutes. A bearer request for these operations gets 403 `identity.auth.reauthentication_required`. Disabling a user sets `revoked_at` on the user's tokens. A password change or reset leaves the tokens valid. Pruning does not remove expired or revoked token rows.
+- **Permissions on tokens.** A token stores a permission list that is checked by format only. The intersection with the user's current permissions is not implemented yet: it belongs to the authorization work of ADR-026 (E15). Until then, the list has no effect.
+- **TOTP.** Parameters: HMAC-SHA-1, 6 digits, 30-second steps, one step of skew each way. `spomky-labs/otphp` only computes the code and the URI. Step matching and replay protection (a conditional update of `last_used_step`) are in this package. The key identifier is stored in the column `key_id`, beside the ciphertext, not inside it. The secret is encrypted with `crypto_secretbox`, under a subkey of `app.secret_key`.
+- **Recovery codes.** Ten codes, hashed with `password_hash()` (Argon2id, the same options as passwords). Each code is marked used with a conditional update. Verifying a code can run up to ten Argon2id checks.
+- **MFA enforcement.** `identity.mfa.required_roles` (default `["admin"]`) is validated only. Enforcement needs roles, which come with ADR-026 (E15). A session opened before MFA enrolment stays active. `mfaSatisfied` is a property of the session state.
+- **Not implemented from this ADR.** The `Authorizer` contract and `user:role:grant` (section 2) belong to ADR-026. The email-based reset is M3. The key rotation procedure is open (section "Open points").
+- **Dependencies.** `ext-sodium` is required in `composer.json`. `spomky-labs/otphp` 11.6.0 (MIT) brings `paragonie/constant_time_encoding`, `psr/clock` and `symfony/deprecation-contracts` (all MIT).
+- **Known limits.** `user:list` shows at most 1,000 users. The token list returns at most 500 non-revoked tokens, without paging. The `CredentialRevoker` for the module is `StoredCredentialRevoker`; `SessionCredentialRevoker.php` is an unused leftover to delete. `Login` records the last-login time at the password step, before MFA. The client address for throttling is the TCP peer unless `http.trusted_proxies` matches. The cookie has no `Max-Age`, so it is a session cookie. `Secure` needs HTTPS or `localhost`.

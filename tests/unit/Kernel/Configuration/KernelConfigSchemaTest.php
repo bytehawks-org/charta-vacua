@@ -41,8 +41,7 @@ final class KernelConfigSchemaTest extends TestCase
     {
         return match ($key) {
             KernelConfigSchema::MARKER_TTL, KernelConfigSchema::MAX_BODY_BYTES => $config->int($key),
-            KernelConfigSchema::SUPPORTED_LOCALES => $config->stringList($key),
-            KernelConfigSchema::API_UNAUTHENTICATED_LOCAL => $config->bool($key),
+            KernelConfigSchema::SUPPORTED_LOCALES, KernelConfigSchema::HTTP_ALLOWED_ORIGINS, KernelConfigSchema::HTTP_CORS_ALLOWED_ORIGINS, KernelConfigSchema::HTTP_TRUSTED_PROXIES => $config->stringList($key),
             default => $config->string($key),
         };
     }
@@ -57,7 +56,9 @@ final class KernelConfigSchemaTest extends TestCase
         yield 'default_locale' => [KernelConfigSchema::DEFAULT_LOCALE, 'en', '{"i18n":{"default_locale":"it"}}', 'it', 'CHARTA_I18N__DEFAULT_LOCALE'];
         yield 'supported_locales' => [KernelConfigSchema::SUPPORTED_LOCALES, ['en'], '{"i18n":{"supported_locales":["en","it"]}}', ['en', 'it'], 'CHARTA_I18N__SUPPORTED_LOCALES'];
         yield 'max_body_bytes' => [KernelConfigSchema::MAX_BODY_BYTES, 1048576, '{"http":{"max_body_bytes":2048}}', 2048, 'CHARTA_HTTP__MAX_BODY_BYTES'];
-        yield 'api_unauthenticated_local' => [KernelConfigSchema::API_UNAUTHENTICATED_LOCAL, false, '{"http":{"api":{"unauthenticated_local":true}}}', true, 'CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL'];
+        yield 'allowed_origins' => [KernelConfigSchema::HTTP_ALLOWED_ORIGINS, [], '{"http":{"allowed_origins":["https://example.com"]}}', ['https://example.com'], 'CHARTA_HTTP__ALLOWED_ORIGINS'];
+        yield 'cors_allowed_origins' => [KernelConfigSchema::HTTP_CORS_ALLOWED_ORIGINS, [], '{"http":{"cors":{"allowed_origins":["https://app.example.com"]}}}', ['https://app.example.com'], 'CHARTA_HTTP__CORS__ALLOWED_ORIGINS'];
+        yield 'trusted_proxies' => [KernelConfigSchema::HTTP_TRUSTED_PROXIES, [], '{"http":{"trusted_proxies":["192.168.0.0/16"]}}', ['192.168.0.0/16'], 'CHARTA_HTTP__TRUSTED_PROXIES'];
     }
 
     #[Test]
@@ -120,7 +121,8 @@ final class KernelConfigSchemaTest extends TestCase
         yield 'supported_locales string' => ['{"i18n":{"supported_locales":"en"}}', KernelConfigSchema::SUPPORTED_LOCALES, ConfigErrorCode::TypeMismatch->value];
         yield 'supported_locales mixed' => ['{"i18n":{"supported_locales":["en",1]}}', KernelConfigSchema::SUPPORTED_LOCALES, ConfigErrorCode::TypeMismatch->value];
         yield 'max_body_bytes float' => ['{"http":{"max_body_bytes":1.5}}', KernelConfigSchema::MAX_BODY_BYTES, ConfigErrorCode::TypeMismatch->value];
-        yield 'api_unauthenticated_local text' => ['{"http":{"api":{"unauthenticated_local":"yes"}}}', KernelConfigSchema::API_UNAUTHENTICATED_LOCAL, ConfigErrorCode::TypeMismatch->value];
+        yield 'trusted_proxies string' => ['{"http":{"trusted_proxies":"192.168.0.1"}}', KernelConfigSchema::HTTP_TRUSTED_PROXIES, ConfigErrorCode::TypeMismatch->value];
+        yield 'allowed_origins string' => ['{"http":{"allowed_origins":"https://example.com"}}', KernelConfigSchema::HTTP_ALLOWED_ORIGINS, ConfigErrorCode::TypeMismatch->value];
         yield 'max_body_bytes zero' => ['{"http":{"max_body_bytes":0}}', KernelConfigSchema::MAX_BODY_BYTES, ConfigErrorCode::OutOfRange->value];
     }
 

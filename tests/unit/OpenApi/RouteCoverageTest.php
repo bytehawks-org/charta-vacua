@@ -47,13 +47,27 @@ final class RouteCoverageTest extends TestCase
         $routes = RouteSurface::routes($this->packages(), $this->root->stateDir());
 
         self::assertSame([
+            'DELETE /api/v1/auth/mfa/totp identity.mfa.totp.disable charta/identity',
+            'DELETE /api/v1/auth/tokens/{id} identity.token.revoke charta/identity',
             'DELETE /api/v1/contents/{id} content.delete charta/content',
+            'GET /api/v1/auth/session identity.session charta/identity',
+            'GET /api/v1/auth/tokens identity.token.list charta/identity',
             'GET /api/v1/content-types content.type.list charta/content',
             'GET /api/v1/contents content.list charta/content',
             'GET /api/v1/contents/{id} content.get charta/content',
             'GET /api/v1/contents/{id}/revisions content.revision.list charta/content',
             'GET /api/v1/contents/{id}/revisions/{number} content.revision.get charta/content',
             'GET /readyz core.readyz charta/core',
+            'POST /api/v1/auth/login identity.login charta/identity',
+            'POST /api/v1/auth/logout identity.logout charta/identity',
+            'POST /api/v1/auth/logout-all identity.logout_all charta/identity',
+            'POST /api/v1/auth/mfa identity.mfa.verify charta/identity',
+            'POST /api/v1/auth/mfa/recovery-codes identity.mfa.recovery_codes.regenerate charta/identity',
+            'POST /api/v1/auth/mfa/totp identity.mfa.totp.begin charta/identity',
+            'POST /api/v1/auth/mfa/totp/confirm identity.mfa.totp.confirm charta/identity',
+            'POST /api/v1/auth/password identity.password.change charta/identity',
+            'POST /api/v1/auth/password-reset identity.password.reset charta/identity',
+            'POST /api/v1/auth/tokens identity.token.create charta/identity',
             'POST /api/v1/contents content.create charta/content',
             'POST /api/v1/contents/{id}/revisions content.revision.create charta/content',
         ], $routes);

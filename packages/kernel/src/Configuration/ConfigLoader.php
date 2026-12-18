@@ -60,6 +60,12 @@ final class ConfigLoader
                 if ($option === null) {
                     continue; // Unknown keys are reported by readFile().
                 }
+                if ($option->envOnly) {
+                    // The value is never read or checked: it must not be in the file at all.
+                    $violations[] = new ConfigViolation(ConfigErrorCode::EnvOnly, $key, ConfigSource::File);
+                    $failed[$key] = true;
+                    continue;
+                }
                 if (!$option->acceptsType($raw)) {
                     $violations[] = new ConfigViolation(ConfigErrorCode::TypeMismatch, $key, ConfigSource::File);
                     $failed[$key] = true;

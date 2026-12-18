@@ -26,6 +26,8 @@ final readonly class ConfigOption
      * @param list<string> $allowedValues allowed values; required and non-empty for Enum, empty otherwise
      * @param int|null $min inclusive lower bound, Int only
      * @param int|null $max inclusive upper bound, Int only
+     * @param bool $envOnly when true, the value may come from the environment only; a value in the JSON file is a
+     *                      {@see ConfigErrorCode::EnvOnly} violation (for secrets that must stay out of files on disk)
      *
      * @throws \InvalidArgumentException when the definition is inconsistent
      */
@@ -37,6 +39,7 @@ final readonly class ConfigOption
         public array $allowedValues = [],
         public ?int $min = null,
         public ?int $max = null,
+        public bool $envOnly = false,
     ) {
         $segments = explode('.', $key);
         if (count($segments) < 2) {

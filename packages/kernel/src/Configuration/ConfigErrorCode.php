@@ -19,6 +19,8 @@ enum ConfigErrorCode: string implements ErrorCode
     case OutOfRange = 'kernel.config.out_of_range';
     case FileNotFound = 'kernel.config.file_not_found';
     case NotAnObject = 'kernel.config.not_an_object';
+    /** The key is environment-only and the JSON file set it. */
+    case EnvOnly = 'kernel.config.env_only';
     /** Aggregate code of {@see InvalidConfiguration}; per-violation codes are in its violations. */
     case Invalid = 'kernel.config.invalid';
 

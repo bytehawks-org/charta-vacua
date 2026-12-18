@@ -10,6 +10,7 @@
         "ext-mbstring": "*",
         "ext-pdo": "*",
         "ext-pdo_pgsql": "*",
+        "ext-sodium": "*",
         "composer/semver": "^3.6",
         "nyholm/psr7": "^1.8",
         "nyholm/psr7-server": "^1.1",
@@ -20,6 +21,7 @@
         "psr/http-server-handler": "^1.0",
         "psr/http-server-middleware": "^1.0",
         "seld/jsonlint": "^1.12",
+        "spomky-labs/otphp": "^11.6",
         "symfony/uid": "^8.2"
     },
     "autoload": {
@@ -31,6 +33,7 @@
             "ChartaVacua\\Core\\": "packages/core/src/",
             "ChartaVacua\\Database\\": "packages/database/src/",
             "ChartaVacua\\Content\\": "packages/content/src/",
+            "ChartaVacua\\Identity\\": "packages/identity/src/",
             "ChartaVacua\\OpenApi\\": "packages/openapi/src/"
         }
     },

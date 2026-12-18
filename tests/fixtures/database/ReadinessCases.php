@@ -11,6 +11,7 @@ use ChartaVacua\Core\ReadyzHandler;
 use ChartaVacua\Http\HttpProblem;
 use ChartaVacua\Kernel\Lifecycle\JsonFileComponentStateStore;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\TestSecretKey;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Nyholm\Psr7\ServerRequest;
 use PHPUnit\Framework\Attributes\Test;
@@ -63,7 +64,7 @@ abstract class ReadinessCases extends TestCase
     /** @param array<string, string> $env */
     private function app(array $env): Application
     {
-        return new Application($this->project->dir, $env, static function (string $line): void {});
+        return new Application($this->project->dir, [...TestSecretKey::env(), ...$env], static function (string $line): void {});
     }
 
     /**

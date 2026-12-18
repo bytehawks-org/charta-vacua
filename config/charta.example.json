@@ -9,8 +9,23 @@
     },
     "http": {
         "max_body_bytes": 1048576,
-        "api": {
-            "unauthenticated_local": false
+        "allowed_origins": [],
+        "cors": {
+            "allowed_origins": []
+        },
+        "trusted_proxies": []
+    },
+    "identity": {
+        "session": {
+            "idle_minutes": 30,
+            "absolute_hours": 12
+        },
+        "token": {
+            "max_days": 365
+        },
+        "mfa": {
+            "issuer": "Charta Vacua",
+            "required_roles": ["admin"]
         }
     },
     "content": {

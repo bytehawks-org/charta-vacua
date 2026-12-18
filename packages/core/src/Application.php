@@ -16,16 +16,22 @@ use ChartaVacua\Content\ContentModule;
 use ChartaVacua\Content\ContentSettings;
 use ChartaVacua\Database\Migration\MigrationModule;
 use ChartaVacua\Database\PdoConnection;
-use ChartaVacua\Http\ApiGuardMiddleware;
 use ChartaVacua\Http\BodyLimitMiddleware;
 use ChartaVacua\Http\CorrelationIdMiddleware;
+use ChartaVacua\Http\CorsMiddleware;
 use ChartaVacua\Http\DispatchHandler;
 use ChartaVacua\Http\ErrorMiddleware;
+use ChartaVacua\Http\HttpSettings;
+use ChartaVacua\Http\OriginPolicy;
 use ChartaVacua\Http\LocaleMiddleware;
 use ChartaVacua\Http\Pipeline;
 use ChartaVacua\Http\RequestContextHolder;
 use ChartaVacua\Http\RoutingMiddleware;
 use ChartaVacua\Http\RouteCollector;
+use ChartaVacua\Identity\Auth\Authenticator;
+use ChartaVacua\Identity\Auth\AuthenticationMiddleware;
+use ChartaVacua\Identity\IdentityModule;
+use ChartaVacua\Identity\IdentitySettings;
 use ChartaVacua\I18n\CatalogRepository;
 use ChartaVacua\I18n\ErrorLogMessageReporter;
 use ChartaVacua\I18n\LocaleTag;
@@ -81,7 +87,7 @@ final class Application
     private const string CLI_REGISTRY = 'cli.commands';
     /** Core modules: always active, never disabled (ADR-003). */
     /** Core module IDs: always active, allowed to use the reserved vendor `charta`. */
-    public const array CORE_IDS = [CoreModule::OWNER, ContentModule::OWNER];
+    public const array CORE_IDS = [CoreModule::OWNER, IdentityModule::OWNER, ContentModule::OWNER];
     private const array HELP_COMMANDS = ['list', 'help', '--help'];
 
     private ?Runtime $runtime = null;
@@ -142,11 +148,18 @@ final class Application
         \assert($holder instanceof RequestContextHolder);
         $settings = $runtime->settings;
 
+        $authenticator = $container->get('identity.authenticator');
+        $origins = $container->get('identity.origin_policy');
+        \assert($authenticator instanceof Authenticator && $origins instanceof OriginPolicy);
+
         return new Pipeline([
             new CorrelationIdMiddleware(),
+            // CORS wraps the error middleware, so that a 401 or a 403 problem carries the CORS headers too.
+            new CorsMiddleware($settings->http->corsAllowedOrigins, $this->factory),
             new LocaleMiddleware($settings->supportedLocales, $settings->defaultLocale, $holder),
             new ErrorMiddleware($runtime->translator, $settings->defaultLocale, $this->factory, $this->factory, $this->logUnhandled(...)),
-            new ApiGuardMiddleware($settings->apiUnauthenticatedLocal),
+            // Authentication, CSRF and the Origin check run before routing (ADR-025); they replace the M1 exposure guard.
+            new AuthenticationMiddleware($authenticator, $origins, $holder),
             new BodyLimitMiddleware($settings->maxBodyBytes, $this->factory),
             new RoutingMiddleware($runtime->router),
         ], new DispatchHandler($container));
@@ -192,7 +205,7 @@ final class Application
         }
         $locale = LocaleResolver::resolve($this->env, $settings->defaultLocale);
 
-        $needsDatabase = $name === 'migrate' || $name === 'migrate:status' || (str_starts_with($name, 'content:') && $name !== 'content:type:list');
+        $needsDatabase = $name === 'migrate' || $name === 'migrate:status' || (str_starts_with($name, 'content:') && $name !== 'content:type:list') || str_starts_with($name, 'user:') || str_starts_with($name, 'identity:');
         if ($needsDatabase && !in_array('--help', $argv, true)) {
             // These commands need a database. A missing host or name is a configuration error (exit 78), not a failure.
             try {
@@ -298,7 +311,10 @@ final class Application
         return new MigrationService(
             $settings->database,
             $this->corePackages() . '/kernel',
-            [new MigrationModule(ContentModule::OWNER, $this->corePackages() . '/content', [CoreModule::OWNER])],
+            [
+                new MigrationModule(IdentityModule::OWNER, $this->corePackages() . '/identity', [CoreModule::OWNER]),
+                new MigrationModule(ContentModule::OWNER, $this->corePackages() . '/content', [CoreModule::OWNER, IdentityModule::OWNER]),
+            ],
         );
     }
 
@@ -400,6 +416,10 @@ final class Application
         $services->singleton($owner, 'core.readiness_probe', static fn(): ReadinessProbe => $readiness);
         // The runtime connection of the core modules: lazy, so it opens only at the first statement.
         $services->singleton($owner, 'core.database_connection', static fn(): PdoConnection => new PdoConnection($settings->database));
+        $identity = $settings->identity;
+        $services->singleton($owner, 'core.identity_settings', static fn(): IdentitySettings => $identity);
+        $http = $settings->http;
+        $services->singleton($owner, 'core.http_settings', static fn(): HttpSettings => $http);
         $content = $settings->content;
         $services->singleton($owner, 'core.content_settings', static fn(): ContentSettings => $content);
         // The request body schemas come from the module fragments, which ship with the code (ADR-024 section 6). Nothing under docs/ is read.
@@ -413,6 +433,7 @@ final class Application
         $kernel = new Kernel(
             [
                 $owner => $this->corePackages() . '/kernel/module.json',
+                IdentityModule::OWNER => $this->corePackages() . '/identity/module.json',
                 ContentModule::OWNER => $this->corePackages() . '/content/module.json',
             ],
             $paths,
@@ -477,6 +498,7 @@ final class Application
     {
         return [
             CoreModule::OWNER => $this->corePackages() . '/kernel/locales',
+            IdentityModule::OWNER => $this->corePackages() . '/identity/locales',
             ContentModule::OWNER => $this->corePackages() . '/content/locales',
         ];
     }

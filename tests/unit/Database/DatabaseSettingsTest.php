@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\Database;
 
 use ChartaVacua\Core\SettingsLoader;
+use ChartaVacua\Tests\TestSecretKey;
 use ChartaVacua\Database\DatabaseSettings;
 use ChartaVacua\Database\PdoConnection;
 use ChartaVacua\Kernel\Configuration\ConfigErrorCode;
@@ -77,7 +78,7 @@ final class DatabaseSettingsTest extends TestCase
     public function theSettingsAreBuiltWithoutHostAndName(): void
     {
         // The application must boot without a database (healthz, recovery commands).
-        $settings = SettingsLoader::load(dirname(__DIR__, 3), []);
+        $settings = SettingsLoader::load(dirname(__DIR__, 3), TestSecretKey::env());
 
         self::assertSame('', $settings->database->host);
     }

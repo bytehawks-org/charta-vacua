@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Tests\Unit\OpenApi;
 
 use ChartaVacua\Core\Application;
+use ChartaVacua\Tests\TestSecretKey;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
 use ChartaVacua\Tests\Fixtures\Core\FakeReadiness;
 use Nyholm\Psr7\ServerRequest;
@@ -83,7 +84,7 @@ final class WritablePathTest extends TestCase
     public function bootRequestsAndRecoveryCommandsWriteOnlyBelowVar(): void
     {
         $before = $this->snapshot();
-        $app = new Application($this->root->dir, [], static function (string $line): void {}, new FakeReadiness());
+        $app = new Application($this->root->dir, TestSecretKey::env(), static function (string $line): void {}, new FakeReadiness());
 
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/healthz'))->getStatusCode());
         self::assertSame(200, $app->handleHttp(new ServerRequest('GET', '/readyz'))->getStatusCode());

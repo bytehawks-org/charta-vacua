@@ -6,6 +6,7 @@ namespace ChartaVacua\Tests\Fixtures\Database;
 
 use ChartaVacua\Core\Application;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\TestSecretKey;
 use PHPUnit\Framework\Assert;
 
 require_once __DIR__ . '/TestDatabase.php';
@@ -58,6 +59,7 @@ final class MigratedDatabase
             'CHARTA_DATABASE__NAME' => $this->db->name,
             'CHARTA_DATABASE__USER' => $this->db->user(),
             'CHARTA_DATABASE__PASSWORD' => $this->db->password(),
+            ...TestSecretKey::env(),
         ];
     }
 

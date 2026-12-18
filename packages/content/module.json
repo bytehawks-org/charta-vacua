@@ -5,6 +5,7 @@
     "kind": "module",
     "entrypoint": "ChartaVacua\\Content\\ContentModule",
     "requires": {
-        "charta/core": ">=0.1.0-dev"
+        "charta/core": ">=0.1.0-dev",
+        "charta/identity": ">=0.1.0-dev"
     }
 }

@@ -63,6 +63,9 @@ final class ContentDatabase
         $c = $this->connection();
         $c->execute('DELETE FROM cv_content_item');
         $c->execute('DELETE FROM cv_content_translation_group');
+        // Sessions go with their user (cascade); the throttle counters are separate.
+        $c->execute('DELETE FROM cv_identity_throttle');
+        $c->execute('DELETE FROM cv_identity_user');
     }
 
     public function drop(): void

@@ -138,9 +138,27 @@ Precedence follows the general rules above: environment over `config/charta.json
 | `content.locales` | string list (BCP 47) | `["en"]` | `CHARTA_CONTENT__LOCALES` | Locales that content may use. Must not be empty or contain duplicates. |
 | `content.default_locale` | string (BCP 47) | `en` | `CHARTA_CONTENT__DEFAULT_LOCALE` | Must be one of `content.locales`. |
 | `content.fallback` | string-list map | `{}` | `CHARTA_CONTENT__FALLBACK` (JSON object) | Object from a source locale to its ordered fallback chain, for example `{"it-CH": ["it", "en"]}`. Keys and chain items must be configured content locales. A source may appear once, and a chain must not repeat or contain its own source. The chain is not transitive. |
-| `http.api.unauthenticated_local` | bool | `false` | `CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL` | Local API switch, see [Local API](#local-api). Keep it `false` outside local development. |
 
 `config/charta.example.json` lists the M1 keys with the example values (`database.host` `localhost`, `database.name` `charta`). It has no password. A database connection needs `database.host`, `database.name`, `database.user` and a password when the server requires one.
+
+### Configuration keys (M2)
+
+| Key | Type | Default | Environment variable | Notes |
+| --- | --- | --- | --- | --- |
+| `app.secret_key` | secret string: base64 of 32 bytes | none (required) | `CHARTA_APP__SECRET_KEY` | Environment only; a value in the JSON file is refused (`kernel.config.env_only`). Generate one with `php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'` and keep it outside the repository. Every command that loads settings needs it. Changing or losing it makes stored TOTP secrets unreadable (see [Recovery](#recovery)). |
+| `identity.password.argon2.memory_cost` | int, KiB, 8 to 1048576 | PHP default | `CHARTA_IDENTITY__PASSWORD__ARGON2__MEMORY_COST` | Argon2id cost. A login rehashes the password when the cost changes. |
+| `identity.password.argon2.time_cost` | int, 1 to 20 | PHP default | `CHARTA_IDENTITY__PASSWORD__ARGON2__TIME_COST` | Same rule as `memory_cost`. |
+| `identity.password.argon2.threads` | int, 1 to 16 | PHP default | `CHARTA_IDENTITY__PASSWORD__ARGON2__THREADS` | Same rule as `memory_cost`. |
+| `identity.session.idle_minutes` | int, 1 to 1440 | `30` | `CHARTA_IDENTITY__SESSION__IDLE_MINUTES` | Session idle timeout. |
+| `identity.session.absolute_hours` | int, 1 to 720 | `12` | `CHARTA_IDENTITY__SESSION__ABSOLUTE_HOURS` | Session lifetime limit. An idle timeout cannot extend it. |
+| `identity.token.max_days` | int, 1 to 365 | `365` | `CHARTA_IDENTITY__TOKEN__MAX_DAYS` | Longest lifetime of a personal access token. Without an expiry in the request, a token lasts 90 days. |
+| `identity.mfa.issuer` | string, 1 to 64 characters | `Charta Vacua` | `CHARTA_IDENTITY__MFA__ISSUER` | Label that the authenticator app shows. |
+| `identity.mfa.required_roles` | string list | `["admin"]` | `CHARTA_IDENTITY__MFA__REQUIRED_ROLES` | Validated only. Enforcement needs roles and comes with the authorization work (ADR-026). |
+| `http.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__ALLOWED_ORIGINS` | Origins accepted in the `Origin` header of unsafe requests, besides the site origin. Set it behind a TLS-terminating proxy, where the application sees `http`. |
+| `http.cors.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__CORS__ALLOWED_ORIGINS` | CORS is off when the list is empty. Wildcards are refused. |
+| `http.trusted_proxies` | string list of IP addresses or CIDR ranges | `[]` | `CHARTA_HTTP__TRUSTED_PROXIES` | Peers whose `X-Forwarded-For` header is read to find the client address. The client address is used for throttling. |
+
+`http.api.unauthenticated_local` (M1) is removed. Authentication replaces it. `config/charta.example.json` has the non-secret M2 keys; `app.secret_key` is never in a file.
 
 ## Entrypoints
 
@@ -166,6 +184,29 @@ podman compose stop web
 ```
 
 The service runs `php -d expose_php=0 -S 0.0.0.0:8080 -t public`. Only `public/index.php` is served as PHP.
+
+### First user and login
+
+The API needs authentication from M2 on ([ADR-025](docs/adr/ADR-025-identity-authentication-m2.md)). Set `CHARTA_APP__SECRET_KEY` first. `compose.yaml` does not set it: pass it to the containers that need it, and keep the value out of the repository.
+
+```sh
+# Generate a key (32 random bytes, base64). Store it outside the repository.
+podman compose run --rm php85 php -r 'echo base64_encode(random_bytes(32)), PHP_EOL;'
+
+# Export the key in this shell, then create the first user. Run it in a terminal:
+# the password prompt turns echo off.
+export CHARTA_APP__SECRET_KEY='<key from the previous command>'
+podman compose run --rm -e CHARTA_APP__SECRET_KEY php85 php bin/charta user:create admin --email admin@example.com
+
+# Log in (web service running). The response sets the session cookie and returns the CSRF token.
+curl -si -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"<password>"}' \
+  http://127.0.0.1:8080/api/v1/auth/login
+```
+
+- `user:create` reads the password from stdin. The password needs at least 12 characters. Without a password, the command prints a one-time reset token instead (valid for one hour).
+- An unsafe request (`POST`, `PUT`, `PATCH`, `DELETE`) with the session cookie needs the `X-CSRF-Token` header and an `Origin` header that names the site, for example `http://127.0.0.1:8080`. A bearer token needs neither.
+- Without a valid `CHARTA_APP__SECRET_KEY`, the CLI exits with 78 and HTTP answers 503, except `/healthz`.
 
 ### Health endpoints
 
@@ -206,8 +247,17 @@ podman compose run --rm php85 php bin/charta help component:enable
 | `content:create <file.json>` | Creates an item from a JSON file in the API request format. |
 | `content:revise <id> <file.json> --lock-version=<n>` | Adds a revision. `--lock-version` is the expected version (the CLI form of `If-Match`). |
 | `content:delete <id> --lock-version=<n>` | Deletes an item with its revisions. Needs the expected lock version. |
+| `user:create <username> [--email=<email>] [--display-name=<name>]` | Creates a user. Reads the password from stdin (terminal: echo off). With no password, prints a one-time reset token. Needs `CHARTA_APP__SECRET_KEY`. |
+| `user:list` | Lists up to 1,000 users, ordered by username. |
+| `user:show <username>` | Shows one user. |
+| `user:disable <username>` | Disables a user. Ends their sessions and revokes their tokens. |
+| `user:password:reset <username> [--set]` | Without `--set`, prints a one-time reset token (valid for one hour). With `--set`, reads the new password from stdin. Either way, it ends all sessions of the user. |
+| `user:token:list <username>` | Lists the personal access tokens of a user. |
+| `user:token:revoke <token-id>` | Revokes one personal access token. |
+| `user:mfa:reset <username>` | Removes the TOTP secret and recovery codes of a user, and ends their sessions. Use it after losing `CHARTA_APP__SECRET_KEY`. |
+| `identity:prune` | Deletes expired sessions, expired or used reset tokens and expired throttle counters. Live rows stay. |
 
-The `content:*` commands (except `content:type:list`) and `migrate` need the database (see [Configuration keys (M1)](#configuration-keys-m1)). Input files are read with the strict JSON decoder and are limited to 4 MiB. Violation lines of a failed `content:*` call go to stderr. Output is tab-separated and localized through `CHARTA_LOCALE`, as for the other commands.
+The `content:*` commands (except `content:type:list`), `migrate`, `user:*` and `identity:prune` need the database (see [Configuration keys (M1)](#configuration-keys-m1)). Input files are read with the strict JSON decoder and are limited to 4 MiB. Violation lines of a failed `content:*` call go to stderr. Output is tab-separated and localized through `CHARTA_LOCALE`, as for the other commands.
 
 Options use the long form only: `--name` or `--name=value`. `--` ends the options. Module commands appear only when the kernel boots; a rejected module command is skipped and logged.
 
@@ -237,6 +287,12 @@ podman compose run --rm php85 php bin/charta component:list
 - A concurrent change to the same component gives `kernel.state.conflict` (exit 1). Run the command again after checking `component:list`.
 - A corrupt or unwritable state store fails with its own error code (exit 1), in both the recovery commands and the other commands.
 
+Accounts are recovered from the shell, not from the API ([ADR-025](../docs/adr/ADR-025-identity-authentication-m2.md) section 2):
+
+- Lost password of an administrator: run `user:password:reset <username>`, then redeem the printed token with `POST /api/v1/auth/password-reset`. A reset token is valid for one hour.
+- Lost `CHARTA_APP__SECRET_KEY`: sessions and tokens still work, but TOTP secrets cannot be decrypted. Run `user:mfa:reset <username>` for each affected user. Passwords are not affected.
+- A disabled user cannot be enabled again: no command or endpoint does it in M2. `user:show` shows the status.
+
 ### Extensions (M0)
 
 An extension is one directory with a manifest: `extensions/<name>/module.json`. Only this level is scanned. Discovery reads the JSON manifest and never runs code from the extension. A new extension is `validated`. To use it, run `component:install <id>`, then `component:enable <id>`, and then the next HTTP request or CLI run boots it.
@@ -251,9 +307,9 @@ Migration files live in `<module root>/migrations/pgsql/`:
 - Immutable after release. The migrator records a SHA-256 checksum of each applied file; a changed file fails with `database.migration.checksum_mismatch`. Make a fix in a new file.
 - Directives in leading SQL comments: `-- charta:no-transaction` (one statement, runs outside a transaction) and `-- charta:destructive` (needs `--allow-destructive` and `--backup-verified`).
 - Each normal file runs in one transaction together with its journal row. Journal table: `cv_core_migration`. A migrator takes a session advisory lock; a second concurrent run stops with `database.migration.locked`.
-- Order: module dependencies first (`charta/core`, then `charta/content`), then version.
+- Order: module dependencies first (`charta/core`, then `charta/identity`, then `charta/content`), then version.
 
-Current core migrations: `packages/content/migrations/pgsql/0001_create_content.sql` (charta/content). `charta/core` has none yet. Its journal table is created by the migrator.
+Current migrations: `packages/identity/migrations/pgsql/0001_users.sql` to `0004_mfa.sql` (charta/identity, tables `cv_identity_*`) and `packages/content/migrations/pgsql/0001_create_content.sql` (charta/content). `charta/core` has none yet. Its journal table is created by the migrator.
 
 ```sh
 # Show the state of each migration (exit 0 in every state).
@@ -267,10 +323,13 @@ Run `migrate` only on a local or ephemeral database. Destructive migrations need
 
 ## Local API
 
-The content module exposes a local JSON API under `/api/v1` ([ADR-024](docs/adr/ADR-024-content-module-m1.md) section 6). It has no authentication yet (M2). It is therefore switched off by default.
+The content module ([ADR-024](docs/adr/ADR-024-content-module-m1.md) section 6) and the identity module ([ADR-025](docs/adr/ADR-025-identity-authentication-m2.md)) expose a JSON API under `/api/v1`.
 
-- **Exposure guard.** With `http.api.unauthenticated_local` set to `false` (the default), every `/api` path, including unknown paths, returns `403` `http.api_disabled`. `/healthz` and `/readyz` are not affected. Set it to `true` only for local development, with the local `web` service. The M2 milestone adds authorization (TM-08); until then this switch is the only access control of the API.
-- **Operations.** Contract in `docs/api/openapi.json`; fragment in `packages/content/openapi/content.json`.
+- **Authentication.** Every operation needs a session cookie (`__Host-charta_session`, set by login) or a bearer token (`Authorization: Bearer cvpat_...`), except the public operations listed below. A request without credentials gets `401` `identity.auth.required`, also for unknown paths under `/api`. A request with both a cookie and a bearer token gets `400`.
+- **Authorization is not implemented yet.** Roles and permissions per operation come with ADR-026. Until then, every active user can call every operation.
+- **Public operations.** `POST /api/v1/auth/login`, `GET /api/v1/auth/session` and `POST /api/v1/auth/password-reset`. A session that waits for the second factor may also call `POST /api/v1/auth/mfa` and `POST /api/v1/auth/logout`.
+- **Failures.** Wrong credentials and unknown users get the same `401` `identity.auth.invalid_credentials`. Too many failures give `429` `identity.auth.throttled` with `Retry-After`.
+- **Operations.** Contract in `docs/api/openapi.json`; fragments in `packages/content/openapi/content.json` and `packages/identity/openapi/identity.json`.
 
 | Method and path | Operation ID | Success |
 | --- | --- | --- |
@@ -287,6 +346,27 @@ The content module exposes a local JSON API under `/api/v1` ([ADR-024](docs/adr/
 - **Pagination.** `limit` is 1 to 100 (default 20). `cursor` is opaque. Items are ordered by ID; revisions by number. A `null` next cursor marks the last page. The content type list is not paginated.
 - **Errors.** Problem responses (`application/problem+json`) list field errors as JSON pointers with codes, never values. Examples: `422` `content.validation.failed`, `404` `content.item.not_found`, `409` `content.slug.conflict`, `415` `http.unsupported_media_type`, `413` for a body over the limit.
 - **Runtime dependency.** None on `docs/`. The API builds its request-body schemas from the module fragments in `packages/*/openapi/*.json`, which ship with the code. The assembled document is built once per application instance (per process under php-fpm, per request for a fresh instance). A deployment does not need the `docs/` directory.
+
+### Identity operations
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/auth/login` | Checks the password and starts a session. Public. Returns the CSRF token and `mfaRequired`. |
+| `GET /api/v1/auth/session` | Describes the current session: user, CSRF token, `mfaRequired`, `mfaEnabled`. Public. |
+| `POST /api/v1/auth/logout` | Ends the current session. |
+| `POST /api/v1/auth/logout-all` | Ends all sessions of the user. |
+| `POST /api/v1/auth/password` | Changes the password. Needs the current password; ends the other sessions. |
+| `POST /api/v1/auth/password-reset` | Redeems a one-time reset token and sets a new password. Public. |
+| `POST /api/v1/auth/mfa` | Completes a login that waits for the second factor (TOTP or recovery code). |
+| `POST /api/v1/auth/mfa/totp` | Starts TOTP enrolment. |
+| `POST /api/v1/auth/mfa/totp/confirm` | Confirms TOTP enrolment with a code. |
+| `DELETE /api/v1/auth/mfa/totp` | Disables TOTP. |
+| `POST /api/v1/auth/mfa/recovery-codes` | Generates new recovery codes. |
+| `GET /api/v1/auth/tokens` | Lists the personal access tokens of the user. |
+| `POST /api/v1/auth/tokens` | Creates a personal access token, shown once. Needs a session that signed in within 10 minutes. |
+| `DELETE /api/v1/auth/tokens/{id}` | Revokes a personal access token of the user. Needs a session that signed in within 10 minutes. |
+
+Creating and revoking a token need a browser session, not a bearer token: a bearer request gets `403` `identity.auth.reauthentication_required`. A login with TOTP enabled returns `mfaRequired: true`, and the session accepts only the MFA step, logout and the public operations until the code is accepted.
 
 ## OpenAPI
 

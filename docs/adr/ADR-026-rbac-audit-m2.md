@@ -1,6 +1,6 @@
 # ADR-026: Role-based authorization and audit log (M2)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-15
 - **Requirements:** R09, R11
 - **Builds on:** [ADR-007](ADR-007-identity-authentication-rbac.md), [ADR-012](ADR-012-ownership-deletion.md), [ADR-025](ADR-025-identity-authentication-m2.md)

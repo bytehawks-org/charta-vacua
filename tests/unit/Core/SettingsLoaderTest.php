@@ -8,6 +8,7 @@ use ChartaVacua\Core\SettingsLoader;
 use ChartaVacua\Kernel\Configuration\InvalidConfiguration;
 use ChartaVacua\Kernel\Version;
 use ChartaVacua\Tests\Fixtures\Core\ProjectRoot;
+use ChartaVacua\Tests\TestSecretKey;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
@@ -33,7 +34,7 @@ final class SettingsLoaderTest extends TestCase
     #[Test]
     public function defaultsResolveTheStateDirAgainstTheProjectRoot(): void
     {
-        $settings = SettingsLoader::load($this->root->dir, []);
+        $settings = SettingsLoader::load($this->root->dir, TestSecretKey::env());
 
         self::assertSame($this->root->dir . '/var/state', $settings->stateDir);
         self::assertSame('en', $settings->defaultLocale->value);
@@ -44,7 +45,7 @@ final class SettingsLoaderTest extends TestCase
     #[Test]
     public function absoluteStateDirIsKept(): void
     {
-        $settings = SettingsLoader::load($this->root->dir, ['CHARTA_KERNEL__STATE_DIR' => '/srv/charta/state/']);
+        $settings = SettingsLoader::load($this->root->dir, [...TestSecretKey::env(), 'CHARTA_KERNEL__STATE_DIR' => '/srv/charta/state/']);
 
         self::assertSame('/srv/charta/state', $settings->stateDir);
     }
@@ -54,7 +55,7 @@ final class SettingsLoaderTest extends TestCase
     {
         $this->root->config('{"i18n":{"default_locale":"it","supported_locales":["it","en"]}}');
 
-        $settings = SettingsLoader::load($this->root->dir, []);
+        $settings = SettingsLoader::load($this->root->dir, TestSecretKey::env());
 
         self::assertSame('it', $settings->defaultLocale->value);
         self::assertSame(['it', 'en'], array_map(static fn($t): string => $t->value, $settings->supportedLocales));
@@ -69,7 +70,7 @@ final class SettingsLoaderTest extends TestCase
     {
         $this->expectException(InvalidConfiguration::class);
 
-        SettingsLoader::load($this->root->dir, $env);
+        SettingsLoader::load($this->root->dir, [...TestSecretKey::env(), ...$env]);
     }
 
     /**

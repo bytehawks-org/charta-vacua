@@ -85,10 +85,10 @@ Status: the milestone that delivers the control. **M0** and **M1** controls are 
 | Log and header injection (T) | `X-Request-Id` accepted only as `[A-Za-z0-9-]{8,64}`, otherwise generated | TM-05 | M0 | Correlation ID tests |
 | Unrouted or undocumented endpoints (E, I) | Routes only from the `http.routes` registry; every route documented, route coverage test | TM-06 | M0 (registry), M0 OpenAPI pipeline (coverage) | ADR-022; ADR-010 rev. 2 |
 | Readiness probe leaks internal state (I) | `/healthz` answers before boot with no detail; `/readyz` reports a status only | TM-07 | M0 | Health endpoint tests |
-| Unauthorized access to operations (E, I) | Deny by default, server-side RBAC per resource and action, negative tests for every protected operation | TM-08 | M2 | ADR-007 |
-| Cross-site request forgery (T) | CSRF tokens for cookie sessions; `SameSite` cookies; no state change on safe methods | TM-09 | M2 | ADR-007 |
-| Cross-origin abuse (I) | CORS deny by default; explicit allowlist for Studio and frontends | TM-10 | M2 | ADR-007 |
-| Brute force and enumeration (S, D) | Rate limits on authentication and recovery; same response for unknown and known accounts | TM-11 | M2 | ADR-007 |
+| Unauthorized access to operations (E, I) | Deny by default, server-side RBAC per resource and action, negative tests for every protected operation | TM-08 | M2 (authentication implemented; RBAC open, ADR-026) | ADR-007; ADR-025 sections 4 and 8; `tests/fixtures/identity/IdentityAuthCases.php`, run by `tests/integration/Identity/IdentityAuthPg18Test` and `Pg19Test` (every `/api` path needs a session, unknown paths included) |
+| Cross-site request forgery (T) | CSRF tokens for cookie sessions; `SameSite` cookies; no state change on safe methods | TM-09 | M2 (implemented; PostgreSQL 18 and 19 evidence) | ADR-007; ADR-025 section 4; `tests/unit/Identity/Auth/AuthenticationMiddlewareTest`; `IdentityAuthCases` (CSRF and Origin matrix on POST, PUT, PATCH, DELETE) |
+| Cross-origin abuse (I) | CORS deny by default; explicit allowlist for Studio and frontends | TM-10 | M2 (implemented) | ADR-007; ADR-025 section 4; `tests/unit/Http/CorsMiddlewareTest`; `tests/unit/Http/OriginPolicyTest`; CORS preflight in `IdentityAuthCases` |
+| Brute force and enumeration (S, D) | Rate limits on authentication and recovery; same response for unknown and known accounts | TM-11 | M2 (implemented; PostgreSQL 18 and 19 evidence) | ADR-007; ADR-025 sections 5 and 7; `IdentityAuthCases` (identical 401 bodies, throttle with `Retry-After`); `IdentitySessionCases` (throttle window reset) |
 | Cross-site scripting in rendered output (T, I) | Content stored without HTML except `core/html`; contextual escaping; allowlist sanitizer; URL scheme allowlist; Content-Security-Policy on rendered pages | TM-12 | M1 (format, escaping), M4 (CSP) | ADR-006; ADR-014 |
 | Unauthenticated preview of drafts (I) | Preview requires authentication and the read permission on the draft | TM-13 | M2 | ADR-014 |
 | Swagger UI used as an attack console (E) | Swagger UI and document denied by default (`api.docs.read`); no stored tokens; no automatic calls | TM-14 | M2 | ADR-010 rev. 2 |
@@ -100,7 +100,7 @@ Status: the milestone that delivers the control. **M0** and **M1** controls are 
 | Forged or replayed assertions (S) | Maintained OIDC and SAML libraries; verify issuer, audience, signature, expiry, nonce, state, PKCE; SAML recipient, correlation and replay cache | TM-15 | post-1.0 | ADR-007 |
 | Account takeover by email match (S, E) | Link external identities to stable provider subject IDs, never to email alone | TM-16 | post-1.0 | ADR-007 |
 | Escalation through group claims (E) | Explicit group-to-role mapping; no implicit administrator; protected local emergency administrator | TM-17 | post-1.0 | ADR-007 |
-| Session fixation and theft (S) | Session rotation on login and privilege change; `Secure`, `HttpOnly`, `SameSite` cookies; server-side revocation | TM-18 | M2 | ADR-007 |
+| Session fixation and theft (S) | Session rotation on login and privilege change; `Secure`, `HttpOnly`, `SameSite` cookies; server-side revocation | TM-18 | M2 (implemented; PostgreSQL 18 and 19 evidence) | ADR-007; ADR-025 section 3; `tests/unit/Identity/Presentation/SessionCookieTest`; `IdentitySessionCases` (rotation, revocation); `IdentityAuthCases` (cookie attributes) |
 
 ### TB3 — CLI
 
@@ -170,7 +170,7 @@ Status: the milestone that delivers the control. **M0** and **M1** controls are 
 | --- | --- | --- |
 | `exit()` in a module is quarantined only after the marker TTL | Detecting it needs a supervisor process | M6 |
 | Quarantine events go only to the PHP error log | No logger before M1 or M2 | Logger introduction |
-| No authentication or authorization in M0 and M1 | The M1 slice stays local and not exposed (Foundation §12) | M2 |
+| No authentication or authorization in M0 and M1 | The M1 slice stays local and not exposed (Foundation §12) | Authentication closed in M2 (ADR-025); authorization open until ADR-026 |
 | Shared hosting cannot guarantee read-only code | WordPress-like reach is a requirement; profile documented as reduced protection | M6 |
 | Trusted in-process extensions | Process isolation is out of scope before 1.0 | Post-1.0 |
 

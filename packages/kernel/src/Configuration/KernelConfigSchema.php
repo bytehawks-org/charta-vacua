@@ -19,7 +19,9 @@ namespace ChartaVacua\Kernel\Configuration;
  * | i18n.default_locale      | string      | en            | CHARTA_I18N__DEFAULT_LOCALE     |
  * | i18n.supported_locales   | string list | ["en"]        | CHARTA_I18N__SUPPORTED_LOCALES  |
  * | http.max_body_bytes      | int, >= 1   | 1048576       | CHARTA_HTTP__MAX_BODY_BYTES     |
- * | http.api.unauthenticated_local | bool   | false         | CHARTA_HTTP__API__UNAUTHENTICATED_LOCAL |
+ * | http.allowed_origins     | string list | []            | CHARTA_HTTP__ALLOWED_ORIGINS    |
+ * | http.cors.allowed_origins | string list | []           | CHARTA_HTTP__CORS__ALLOWED_ORIGINS |
+ * | http.trusted_proxies     | string list | []            | CHARTA_HTTP__TRUSTED_PROXIES    |
  * | database.host            | string      | "" (not set)  | CHARTA_DATABASE__HOST           |
  * | database.port            | int, 1-65535| 5432          | CHARTA_DATABASE__PORT           |
  * | database.name            | string      | "" (not set)  | CHARTA_DATABASE__NAME           |
@@ -45,9 +47,10 @@ namespace ChartaVacua\Kernel\Configuration;
  * That check lives in the database package. The passwords are secret: they
  * never appear in diagnostics.
  *
- * `http.api.unauthenticated_local` is the exposure guard of ADR-024 section 6: until
- * authentication exists (M2), every `/api/` route answers 403 `http.api_disabled`
- * unless this flag is true. Set it for local development only.
+ * The three `http.*` list keys (ADR-025 sections 4 and 8) are validated by `HttpSettings`:
+ * `http.allowed_origins` and `http.cors.allowed_origins` hold exact origins
+ * (`scheme://host[:port]`, never `*`); `http.trusted_proxies` holds IP addresses or CIDR ranges.
+ * The M1 exposure guard flag is gone: the API requires authentication (ADR-025).
  *
  * A list in an environment variable is a JSON array, for example `["en","it"]`.
  */
@@ -58,7 +61,9 @@ final class KernelConfigSchema
     public const string DEFAULT_LOCALE = 'i18n.default_locale';
     public const string SUPPORTED_LOCALES = 'i18n.supported_locales';
     public const string MAX_BODY_BYTES = 'http.max_body_bytes';
-    public const string API_UNAUTHENTICATED_LOCAL = 'http.api.unauthenticated_local';
+    public const string HTTP_ALLOWED_ORIGINS = 'http.allowed_origins';
+    public const string HTTP_CORS_ALLOWED_ORIGINS = 'http.cors.allowed_origins';
+    public const string HTTP_TRUSTED_PROXIES = 'http.trusted_proxies';
     public const string CONTENT_LOCALES = 'content.locales';
     public const string CONTENT_DEFAULT_LOCALE = 'content.default_locale';
     public const string CONTENT_FALLBACK = 'content.fallback';
@@ -92,7 +97,9 @@ final class KernelConfigSchema
             new ConfigOption(self::DEFAULT_LOCALE, ConfigType::String, 'en'),
             new ConfigOption(self::SUPPORTED_LOCALES, ConfigType::StringList, ['en']),
             new ConfigOption(self::MAX_BODY_BYTES, ConfigType::Int, 1048576, min: 1),
-            new ConfigOption(self::API_UNAUTHENTICATED_LOCAL, ConfigType::Bool, false),
+            new ConfigOption(self::HTTP_ALLOWED_ORIGINS, ConfigType::StringList, []),
+            new ConfigOption(self::HTTP_CORS_ALLOWED_ORIGINS, ConfigType::StringList, []),
+            new ConfigOption(self::HTTP_TRUSTED_PROXIES, ConfigType::StringList, []),
             new ConfigOption(self::CONTENT_LOCALES, ConfigType::StringList, ['en']),
             new ConfigOption(self::CONTENT_DEFAULT_LOCALE, ConfigType::String, 'en'),
             new ConfigOption(self::CONTENT_FALLBACK, ConfigType::StringListMap, []),

@@ -1,6 +1,6 @@
 # ADR-027: Publishing and protected preview (M2)
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-15
 - **Requirements:** R05, R11
 - **Builds on:** [ADR-014](ADR-014-frontends-rendering.md), [ADR-024](ADR-024-content-module-m1.md), [ADR-026](ADR-026-rbac-audit-m2.md)
