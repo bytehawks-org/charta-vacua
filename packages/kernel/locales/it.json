@@ -188,6 +188,7 @@
     "core.openapi.error.ref_cross_owner": "Un riferimento di {owner} in {pointer} punta a un componente di {other}.",
     "core.openapi.error.ref_external": "Un riferimento di {owner} in {pointer} punta fuori dal documento.",
     "core.openapi.error.ref_unresolved": "Un riferimento di {owner} in {pointer} non si risolve.",
-    "core.openapi.error.schema_unavailable": "Uno schema OpenAPI incluso manca o è cambiato: {file}."
+    "core.openapi.error.schema_unavailable": "Uno schema OpenAPI incluso manca o è cambiato: {file}.",
+    "core.permission.label.api_docs_read": "Leggere il documento OpenAPI e la pagina di documentazione delle API"
   }
 }

@@ -46,6 +46,28 @@ final class HttpSettingsTest extends TestCase
         self::assertSame([], $http->allowedOrigins);
         self::assertSame([], $http->corsAllowedOrigins);
         self::assertSame([], $http->trustedProxies);
+        self::assertFalse($http->apiDocsPublic);
+    }
+
+    #[Test]
+    public function theApiDocsFlagIsReadFromTheFile(): void
+    {
+        self::assertTrue($this->load('{"http":{"api_docs":{"public":true}}}')->apiDocsPublic);
+    }
+
+    #[Test]
+    public function theApiDocsFlagIsReadFromTheEnvironment(): void
+    {
+        $http = SettingsLoader::load($this->root->dir, [...TestSecretKey::env(), 'CHARTA_HTTP__API_DOCS__PUBLIC' => 'true'])->http;
+
+        self::assertTrue($http->apiDocsPublic);
+    }
+
+    #[Test]
+    public function aNonBooleanApiDocsFlagIsRejected(): void
+    {
+        $this->expectException(InvalidConfiguration::class);
+        $this->load('{"http":{"api_docs":{"public":"yes"}}}');
     }
 
     #[Test]

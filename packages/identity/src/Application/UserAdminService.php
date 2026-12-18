@@ -90,7 +90,8 @@ final readonly class UserAdminService
             $users = $repositories->users->page($status, $prefix, $after, $limit + 1);
             $more = count($users) > $limit;
             $users = array_slice($users, 0, $limit);
-            $items = array_map(fn(User $user): UserView => new UserView($user, $repositories->roles->rolesOf($user->id), null), $users);
+            $roles = $repositories->roles->rolesOfMany(array_map(static fn(User $user): UserId => $user->id, $users));
+            $items = array_map(static fn(User $user): UserView => new UserView($user, $roles[$user->id->toString()] ?? [], null), $users);
             $last = $items === [] ? null : $items[array_key_last($items)]->user->username->value;
 
             return new UserPage($items, $more && $last !== null ? self::encodeCursor($last) : null);

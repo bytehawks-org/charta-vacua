@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace ChartaVacua\Identity\Infrastructure\Persistence;
 
 use ChartaVacua\Database\Connection;
+use ChartaVacua\Database\DatabaseException;
 use ChartaVacua\Identity\Domain\User\Email;
 use ChartaVacua\Identity\Domain\User\User;
 use ChartaVacua\Identity\Domain\User\UserId;
@@ -109,10 +110,21 @@ final class PgUserRepository implements UserRepository
             }
         }
 
-        return $this->connection->execute(
-            'UPDATE cv_identity_user SET display_name = :display, email = :email, updated_at = CAST(:now AS timestamptz) WHERE id = :id',
-            ['id' => $id, 'display' => $displayName, 'email' => $email?->value, 'now' => Timestamp::toSql($now)],
-        ) === 1;
+        // The pre-check above does not close the race with a concurrent request: the unique index decides. Only the email
+        // constraint can fail here (the ID and the username do not change), so SQLSTATE 23505 means `email_taken`.
+        // The failed statement aborts the transaction; the exception rolls it back.
+        try {
+            return $this->connection->execute(
+                'UPDATE cv_identity_user SET display_name = :display, email = :email, updated_at = CAST(:now AS timestamptz) WHERE id = :id',
+                ['id' => $id, 'display' => $displayName, 'email' => $email?->value, 'now' => Timestamp::toSql($now)],
+            ) === 1;
+        } catch (DatabaseException $e) {
+            if ($e->sqlState === '23505') {
+                throw new IdentityException(IdentityErrorCode::UserEmailTaken, 'The email address is already used.', previous: $e);
+            }
+
+            throw $e;
+        }
     }
 
     public function enable(UserId $id, \DateTimeImmutable $now): bool

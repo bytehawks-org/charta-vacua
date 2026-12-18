@@ -188,6 +188,7 @@
     "core.openapi.error.ref_cross_owner": "A reference of {owner} at {pointer} points to a component of {other}.",
     "core.openapi.error.ref_external": "A reference of {owner} at {pointer} points outside the document.",
     "core.openapi.error.ref_unresolved": "A reference of {owner} at {pointer} does not resolve.",
-    "core.openapi.error.schema_unavailable": "A bundled OpenAPI schema is missing or changed: {file}."
+    "core.openapi.error.schema_unavailable": "A bundled OpenAPI schema is missing or changed: {file}.",
+    "core.permission.label.api_docs_read": "Read the OpenAPI document and the API documentation page"
   }
 }

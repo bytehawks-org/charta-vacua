@@ -90,6 +90,30 @@ abstract class IdentityMigrationCases extends TestCase
     }
 
     #[Test]
+    public function onlyTheAdminRoleHoldsTheApiDocsPermission(): void
+    {
+        $rows = self::db()->connection()->fetchAll("SELECT role_key FROM cv_identity_role_permission WHERE permission = 'core.api_docs.read' ORDER BY role_key");
+
+        self::assertSame(['admin'], array_column($rows, 'role_key'));
+    }
+
+    #[Test]
+    public function theApiDocsGrantIsIdempotent(): void
+    {
+        $c = self::db()->connection();
+        // The statement of migration 0007 again, as a second run would do: no error and no second row.
+        $sql = (string) file_get_contents(__DIR__ . '/../../../packages/identity/migrations/pgsql/0007_api_docs_permission.sql');
+        $c->execute($sql);
+
+        $row = $c->fetchOne("SELECT count(*) AS n FROM cv_identity_role_permission WHERE permission = 'core.api_docs.read'");
+        self::assertNotNull($row);
+        self::assertSame(1, (int) $row['n']);
+        $journal = $c->fetchOne("SELECT count(*) AS n FROM cv_core_migration WHERE owner = 'charta/identity' AND name = 'api_docs_permission' AND status = 'succeeded'");
+        self::assertNotNull($journal);
+        self::assertSame(1, (int) $journal['n']);
+    }
+
+    #[Test]
     public function aMinimalUserCanBeInserted(): void
     {
         self::insertUser(['username' => 'alice']);

@@ -189,7 +189,7 @@ abstract class ContentMigrationCases extends TestCase
 
         $rows = self::rows($pdo, 'SELECT owner, version FROM cv_core_migration ORDER BY owner, version');
         // `charta/identity` migrates before `charta/content` (content requires it); the rows are ordered by owner.
-        self::assertCount(8, $rows);
+        self::assertCount(9, $rows);
         self::assertSame('charta/content', $rows[0]['owner']);
         self::assertSame(1, (int) (is_scalar($rows[0]['version']) ? $rows[0]['version'] : -1));
         self::assertSame('charta/content', $rows[1]['owner']);
@@ -206,6 +206,8 @@ abstract class ContentMigrationCases extends TestCase
         self::assertSame(5, (int) (is_scalar($rows[6]['version']) ? $rows[6]['version'] : -1));
         self::assertSame('charta/identity', $rows[7]['owner']);
         self::assertSame(6, (int) (is_scalar($rows[7]['version']) ? $rows[7]['version'] : -1));
+        self::assertSame('charta/identity', $rows[8]['owner']);
+        self::assertSame(7, (int) (is_scalar($rows[8]['version']) ? $rows[8]['version'] : -1));
 
         [$code, $out] = $this->cli(['migrate']);
         self::assertSame(0, $code);

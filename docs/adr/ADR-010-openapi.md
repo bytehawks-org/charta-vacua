@@ -95,7 +95,15 @@ Fragment envelope and ownership errors, every collision kind, forbidden cross-ow
 ## Open points
 
 - Breaking-change detection tool and rules (from the first tagged release).
-- The deployment document with extensions, its cache and its invalidation (M2).
+- Disk cache of the deployment document, keyed by fragment hashes. Not done in M2: the document is built once per process (see the revision note below).
+
+## Revision note (2026-12-18, M2)
+
+- **Permission name.** The permission is `core.api_docs.read`, not `api.docs.read` as written in the Serving section above. The ADR-026 registry requires the first segment of a permission to equal the owner module (`charta/core` gives `core.`). The Serving section keeps the original text.
+- **Flag.** `http.api_docs.public` (bool, default `false`, env `CHARTA_HTTP__API_DOCS__PUBLIC`). When `true`, the five docs paths need no authentication. A valid session or token is still accepted.
+- **Served document.** `/api/openapi.json` serves the core document plus the fragments of the active extensions. A fragment that fails (invalid envelope, owner mismatch, collision with core or with another extension, forbidden or unresolved `$ref`, or failed schema validation) is excluded and logged as `charta.openapi fragment rejected component=<id> code=<code>`. The other fragments stay. A core fragment error still fails. The repository file `docs/api/openapi.json` covers core only.
+- **Grants.** Identity migration `0007` grants `core.api_docs.read` to `admin`. No other built-in role has it.
+- **Status.** Serving, Swagger UI and the deployment document are implemented in M2. The disk cache and its invalidation remain open (Open points).
 
 ## Implementation notes (M0)
 
@@ -110,4 +118,4 @@ These notes record what the M0 code does. They do not change the decision above.
 - **Deviation.** The Validation section names the `schema-base` variant. The M0 code uses the two-pass method above instead, because `schema-base` cannot be evaluated by opis 2.6.3. The tests cover the known cases in both passes, with the JSON pointer of the failing schema.
 - **Limits.** Pass 2 does not check callbacks or webhooks, which the generator does not emit. Only local references (`#/components/<section>/<name>`) are resolved; `$dynamicRef` and `discriminator.mapping` are not checked.
 - **Fragment limits.** A fragment file is at most 256 KiB and a module has at most 64 fragment files.
-- **Serving.** Not implemented in M0. The document is served at `/api/openapi.json` and Swagger UI at `/api/docs` from M2.
+- **Serving.** Not implemented in M0. The document is served at `/api/openapi.json` and Swagger UI at `/api/docs`, implemented in M2 (see the revision note).

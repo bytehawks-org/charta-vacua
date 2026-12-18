@@ -415,7 +415,7 @@ CI on PHP 8.5 and 8.6 and PostgreSQL 18 and 19, on real engine instances; PHPUni
 | 1.0 | Stable contracts, verified support matrix, tested upgrade and restore, support policy |
 | Post-1.0 | MySQL 9.7 LTS and MariaDB 12.3 LTS adapters with cross-engine portability; Full Site Visual Editor; NATS queue adapter; OIDC and SAML SSO; multisite and multitenant (after a stable 1.0); out-of-process untrusted extensions; remote extension catalog. Each needs its own RFC or ADR. See [`ROADMAP.md`](../ROADMAP.md) |
 
-**M0 Foundation is complete (2026-12-13). M1 Content slice is complete (2026-12-15). M2 Identity and publishing is complete (2026-12-18), with the open gap of Swagger UI and the served OpenAPI document (ADR-010), recorded in [`ROADMAP.md`](../ROADMAP.md).**
+**M0 Foundation is complete (2026-12-13). M1 Content slice is complete (2026-12-15). M2 Identity and publishing is complete (2026-12-18), including the served OpenAPI document and Swagger UI (ADR-010, TM-14). See [`ROADMAP.md`](../ROADMAP.md).**
 
 The M1 slice stays local or not publicly exposed until the M2 security controls exist. The roadmap is not a time estimate. Definition of Done for each milestone: acceptance criteria met, tests verified, documentation updated, decisions approved and no known blocking vulnerability.
 

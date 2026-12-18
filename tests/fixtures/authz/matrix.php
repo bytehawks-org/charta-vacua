@@ -19,6 +19,11 @@ declare(strict_types=1);
 return [
     'operations' => [
         'core.readyz' => 'public',
+        'core.api_docs.document' => ['permission' => 'core.api_docs.read', 'allowedRole' => 'admin', 'deniedRole' => 'editor'],
+        'core.api_docs.page' => ['permission' => 'core.api_docs.read', 'allowedRole' => 'admin', 'deniedRole' => 'editor'],
+        'core.api_docs.bundle' => ['permission' => 'core.api_docs.read', 'allowedRole' => 'admin', 'deniedRole' => 'editor'],
+        'core.api_docs.stylesheet' => ['permission' => 'core.api_docs.read', 'allowedRole' => 'admin', 'deniedRole' => 'editor'],
+        'core.api_docs.initializer' => ['permission' => 'core.api_docs.read', 'allowedRole' => 'admin', 'deniedRole' => 'editor'],
         'identity.login' => 'public',
         'identity.password.reset' => 'public',
         'identity.session' => 'public',

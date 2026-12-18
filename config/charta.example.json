@@ -13,7 +13,10 @@
         "cors": {
             "allowed_origins": []
         },
-        "trusted_proxies": []
+        "trusted_proxies": [],
+        "api_docs": {
+            "public": false
+        }
     },
     "identity": {
         "session": {

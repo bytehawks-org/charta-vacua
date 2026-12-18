@@ -38,6 +38,9 @@ use Psr\Http\Server\RequestHandlerInterface;
  *  4b. A user who holds a role of `identity.mfa.required_roles` and has no confirmed TOTP reaches only
  *     {@see PublicOperations::MFA_ENROLMENT} (and the anonymous operations): else 403 `identity.mfa.enrolment_required`.
  *
+ * The constructor takes extra anonymous operations (literal `METHOD path`, matched exactly): the composition root passes the
+ * documentation operations only when `http.api_docs.public` is true. A present valid credential is still authenticated.
+ *
  * `Authorization: Bearer` is handled by the {@see TokenAuthenticator}; a token principal gets no CSRF check (it is not a cookie credential).
  */
 final class AuthenticationMiddleware implements MiddlewareInterface
@@ -52,6 +55,8 @@ final class AuthenticationMiddleware implements MiddlewareInterface
         private readonly OriginPolicy $origins,
         private readonly ?RequestContextHolder $holder = null,
         private readonly ?MfaEnrolmentPolicy $enrolment = null,
+        /** @var list<string> extra anonymous operations, literal `METHOD path` (for example the API documentation when `http.api_docs.public` is on) */
+        private readonly array $extraAnonymous = [],
     ) {}
 
     public function process(ServerRequestInterface $request, RequestHandlerInterface $handler): ResponseInterface
@@ -68,7 +73,7 @@ final class AuthenticationMiddleware implements MiddlewareInterface
 
         $result = $this->authenticator->authenticate($request);
         $principal = $result->principal;
-        $anonymousAllowed = PublicOperations::isAnonymous($method, $path);
+        $anonymousAllowed = PublicOperations::isAnonymous($method, $path) || in_array($method . ' ' . $path, $this->extraAnonymous, true);
 
         if ($principal === null) {
             if (!$anonymousAllowed) {

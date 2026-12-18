@@ -52,6 +52,26 @@ final class PgRoleRepository implements RoleRepository
         );
     }
 
+    public function rolesOfMany(array $userIds): array
+    {
+        $roles = [];
+        $params = [];
+        foreach ($userIds as $i => $userId) {
+            $roles[$userId->toString()] = [];
+            $params['u' . $i] = $userId->toString();
+        }
+        if ($params === []) {
+            return [];
+        }
+        // Placeholders are generated from the position only; the IDs are bound values.
+        $in = implode(', ', array_map(static fn(string $name): string => 'CAST(:' . $name . ' AS uuid)', array_keys($params)));
+        foreach ($this->connection->fetchAll('SELECT user_id, role_key FROM cv_identity_user_role WHERE user_id IN (' . $in . ') ORDER BY user_id, role_key', $params) as $row) {
+            $roles[(string) $row['user_id']][] = (string) $row['role_key'];
+        }
+
+        return $roles;
+    }
+
     public function permissionsOf(UserId $userId): array
     {
         return array_map(

@@ -22,6 +22,7 @@ namespace ChartaVacua\Kernel\Configuration;
  * | http.allowed_origins     | string list | []            | CHARTA_HTTP__ALLOWED_ORIGINS    |
  * | http.cors.allowed_origins | string list | []           | CHARTA_HTTP__CORS__ALLOWED_ORIGINS |
  * | http.trusted_proxies     | string list | []            | CHARTA_HTTP__TRUSTED_PROXIES    |
+ * | http.api_docs.public     | bool        | false         | CHARTA_HTTP__API_DOCS__PUBLIC   |
  * | database.host            | string      | "" (not set)  | CHARTA_DATABASE__HOST           |
  * | database.port            | int, 1-65535| 5432          | CHARTA_DATABASE__PORT           |
  * | database.name            | string      | "" (not set)  | CHARTA_DATABASE__NAME           |
@@ -64,6 +65,7 @@ final class KernelConfigSchema
     public const string HTTP_ALLOWED_ORIGINS = 'http.allowed_origins';
     public const string HTTP_CORS_ALLOWED_ORIGINS = 'http.cors.allowed_origins';
     public const string HTTP_TRUSTED_PROXIES = 'http.trusted_proxies';
+    public const string HTTP_API_DOCS_PUBLIC = 'http.api_docs.public';
     public const string CONTENT_LOCALES = 'content.locales';
     public const string CONTENT_DEFAULT_LOCALE = 'content.default_locale';
     public const string CONTENT_FALLBACK = 'content.fallback';
@@ -100,6 +102,7 @@ final class KernelConfigSchema
             new ConfigOption(self::HTTP_ALLOWED_ORIGINS, ConfigType::StringList, []),
             new ConfigOption(self::HTTP_CORS_ALLOWED_ORIGINS, ConfigType::StringList, []),
             new ConfigOption(self::HTTP_TRUSTED_PROXIES, ConfigType::StringList, []),
+            new ConfigOption(self::HTTP_API_DOCS_PUBLIC, ConfigType::Bool, false),
             new ConfigOption(self::CONTENT_LOCALES, ConfigType::StringList, ['en']),
             new ConfigOption(self::CONTENT_DEFAULT_LOCALE, ConfigType::String, 'en'),
             new ConfigOption(self::CONTENT_FALLBACK, ConfigType::StringListMap, []),

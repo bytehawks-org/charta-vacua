@@ -64,7 +64,10 @@ final class AuthenticationMiddlewareTest extends TestCase
      *
      * @return ServerRequestInterface|HttpProblem
      */
-    private static function dispatch(AuthenticationResult $result, ServerRequest $request, ?RequestContextHolder $holder = null): ServerRequestInterface|HttpProblem
+    /**
+     * @param list<string> $extraAnonymous
+     */
+    private static function dispatch(AuthenticationResult $result, ServerRequest $request, ?RequestContextHolder $holder = null, array $extraAnonymous = []): ServerRequestInterface|HttpProblem
     {
         $seen = null;
         $handler = new class ($seen) implements RequestHandlerInterface {
@@ -77,7 +80,7 @@ final class AuthenticationMiddlewareTest extends TestCase
                 return (new Psr17Factory())->createResponse(200);
             }
         };
-        $middleware = new AuthenticationMiddleware(self::authenticator($result), new OriginPolicy([self::ORIGIN]), $holder);
+        $middleware = new AuthenticationMiddleware(self::authenticator($result), new OriginPolicy([self::ORIGIN]), $holder, null, $extraAnonymous);
         try {
             $middleware->process($request, $handler);
         } catch (HttpProblem $e) {
@@ -151,6 +154,20 @@ final class AuthenticationMiddlewareTest extends TestCase
         foreach ([['POST', '/api/v1/auth/login'], ['GET', '/api/v1/auth/session'], ['POST', '/api/v1/auth/password-reset']] as [$method, $path]) {
             self::assertNotInstanceOf(HttpProblem::class, self::dispatch(AuthenticationResult::anonymous(), self::request($method, $path)), $method . ' ' . $path);
         }
+    }
+
+    #[Test]
+    public function anExtraAnonymousOperationPassesWithoutCredentialsAndOnlyByLiteralMatch(): void
+    {
+        $extra = ['GET /api/docs', 'GET /api/openapi.json'];
+
+        self::assertNotInstanceOf(HttpProblem::class, self::dispatch(AuthenticationResult::anonymous(), self::request('GET', '/api/docs'), null, $extra));
+        self::assertNotInstanceOf(HttpProblem::class, self::dispatch(AuthenticationResult::anonymous(), self::request('GET', '/api/openapi.json'), null, $extra));
+        foreach ([['POST', '/api/docs'], ['GET', '/api/docs/'], ['GET', '/api/docs/x'], ['GET', '/api/docsx'], ['GET', '/api/v1/audit'], ['GET', '/api/DOCS']] as [$method, $path]) {
+            self::assertSame('identity.auth.required', self::code(self::dispatch(AuthenticationResult::anonymous(), self::request($method, $path), null, $extra)), $method . ' ' . $path);
+        }
+        // Without the extra list the same operation stays protected.
+        self::assertSame('identity.auth.required', self::code(self::dispatch(AuthenticationResult::anonymous(), self::request('GET', '/api/docs'))));
     }
 
     #[Test]

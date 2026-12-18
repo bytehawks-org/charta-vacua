@@ -25,6 +25,14 @@ interface RoleRepository
     public function rolesOf(UserId $userId): array;
 
     /**
+     * Role keys of several users with one query. Every given user has an entry, empty when it holds no role.
+     *
+     * @param list<UserId> $userIds
+     * @return array<string, list<string>> role keys sorted, indexed by the user ID string
+     */
+    public function rolesOfMany(array $userIds): array;
+
+    /**
      * The union of the permissions of the roles of the user (before the intersection with the active registry).
      *
      * @return list<string> sorted, without duplicates

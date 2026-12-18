@@ -12,7 +12,7 @@ use ChartaVacua\Kernel\Configuration\KernelConfigSchema;
 
 /**
  * Validated HTTP security settings (ADR-025 sections 4 and 8): the keys
- * `http.allowed_origins`, `http.cors.allowed_origins` and `http.trusted_proxies`.
+ * `http.allowed_origins`, `http.cors.allowed_origins`, `http.trusted_proxies` and `http.api_docs.public`.
  *
  * Origins are exact (`scheme://host[:port]`, lower case); `*` and any pattern are
  * configuration errors. Proxies are IP addresses or CIDR ranges. Violations hold key names and codes only.
@@ -23,11 +23,13 @@ final readonly class HttpSettings
      * @param list<string> $allowedOrigins origins accepted by the CSRF Origin check; empty means the origin of the request URI
      * @param list<string> $corsAllowedOrigins origins that may read API responses cross-origin; empty means CORS off
      * @param list<string> $trustedProxies IP addresses or CIDR ranges of reverse proxies
+     * @param bool $apiDocsPublic when true, `/api/openapi.json` and `/api/docs` need no authentication (default false: they need `core.api_docs.read`)
      */
     public function __construct(
         public array $allowedOrigins = [],
         public array $corsAllowedOrigins = [],
         public array $trustedProxies = [],
+        public bool $apiDocsPublic = false,
     ) {}
 
     /**
@@ -57,6 +59,6 @@ final readonly class HttpSettings
             throw new InvalidConfiguration($violations);
         }
 
-        return new self($lists[KernelConfigSchema::HTTP_ALLOWED_ORIGINS], $lists[KernelConfigSchema::HTTP_CORS_ALLOWED_ORIGINS], $proxies);
+        return new self($lists[KernelConfigSchema::HTTP_ALLOWED_ORIGINS], $lists[KernelConfigSchema::HTTP_CORS_ALLOWED_ORIGINS], $proxies, $config->bool(KernelConfigSchema::HTTP_API_DOCS_PUBLIC));
     }
 }

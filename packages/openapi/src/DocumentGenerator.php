@@ -51,6 +51,64 @@ final class DocumentGenerator
      */
     public function assemble(): string
     {
+        [$roots, $coreVersion] = $this->coreRoots();
+
+        return $this->assembler->serialize($this->assembler->assemble($this->loader->load($roots), $coreVersion));
+    }
+
+    /**
+     * The deployment document: the core distribution plus the fragments of the
+     * given extensions, validated against the official OpenAPI schema.
+     *
+     * Quarantine rule (ADR-003, GR-012): extensions are tried in ID order, each
+     * together with the core and the extensions accepted so far. An extension
+     * whose fragments fail (envelope, owner, collision, forbidden or unresolved
+     * `$ref`, or a result that fails the official schema) is excluded and
+     * `$onRejected` receives its ID and the stable error code. The other
+     * extensions stay. An extension without fragments contributes nothing and is
+     * not rejected. Core errors are bugs of the release and still throw.
+     *
+     * @param array<string, string> $extensionRoots extension ID => module root of the ACTIVE extensions
+     * @param (\Closure(string, string): void)|null $onRejected called once per excluded extension (ID, error code value)
+     *
+     * @throws OpenApiException on a core error only
+     */
+    public function deploymentDocument(array $extensionRoots, ?\Closure $onRejected = null): string
+    {
+        [$coreRoots, $coreVersion] = $this->coreRoots();
+        $text = $this->assembler->serialize($this->assembler->assemble($this->loader->load($coreRoots), $coreVersion));
+        $this->validator->validate($text);
+        ksort($extensionRoots);
+        $accepted = [];
+        foreach ($extensionRoots as $id => $root) {
+            try {
+                if (isset($coreRoots[$id])) {
+                    throw new OpenApiException(OpenApiErrorCode::ModuleManifestInvalid, 'An extension uses a core module ID.', ['owner' => $id]);
+                }
+                $candidate = $accepted + [$id => $root];
+                $candidateText = $this->assembler->serialize($this->assembler->assemble($this->loader->load($coreRoots + $candidate), $coreVersion));
+                $this->validator->validate($candidateText);
+            } catch (OpenApiException $e) {
+                if ($onRejected !== null) {
+                    $onRejected($id, $e->errorCode->value);
+                }
+
+                continue;
+            }
+            $accepted = $candidate;
+            $text = $candidateText;
+        }
+
+        return $text;
+    }
+
+    /**
+     * @return array{array<string, string>, string} core module ID => root, and the `charta/core` version
+     *
+     * @throws OpenApiException
+     */
+    private function coreRoots(): array
+    {
         $parser = new ManifestParser($this->coreIds);
         $paths = glob(rtrim($this->packagesDir, '/') . '/*/module.json');
         $paths = $paths === false ? [] : $paths;
@@ -76,6 +134,6 @@ final class DocumentGenerator
             throw new OpenApiException(OpenApiErrorCode::CoreModuleMissing, 'The charta/core manifest was not found.');
         }
 
-        return $this->assembler->serialize($this->assembler->assemble($this->loader->load($roots), $coreVersion));
+        return [$roots, $coreVersion];
     }
 }

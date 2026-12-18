@@ -41,6 +41,7 @@ use ChartaVacua\I18n\LocaleTag;
 use ChartaVacua\I18n\MessageFormatTranslator;
 use ChartaVacua\I18n\RegistryCatalogSource;
 use ChartaVacua\I18n\Translator;
+use ChartaVacua\Kernel\Bootstrap\BootedKernel;
 use ChartaVacua\Kernel\Bootstrap\ComponentOutcome;
 use ChartaVacua\Kernel\Bootstrap\Kernel;
 use ChartaVacua\Kernel\Clock\SystemClock;
@@ -163,10 +164,20 @@ final class Application
             new LocaleMiddleware($settings->supportedLocales, $settings->defaultLocale, $holder),
             new ErrorMiddleware($runtime->translator, $settings->defaultLocale, $this->factory, $this->factory, $this->logUnhandled(...)),
             // Authentication, CSRF and the Origin check run before routing (ADR-025); they replace the M1 exposure guard.
-            new AuthenticationMiddleware($authenticator, $origins, $holder, $enrolment),
+            new AuthenticationMiddleware($authenticator, $origins, $holder, $enrolment, $settings->http->apiDocsPublic ? self::apiDocsOperations() : []),
             new BodyLimitMiddleware($settings->maxBodyBytes, $this->factory),
             new RoutingMiddleware($runtime->router),
         ], new DispatchHandler($container));
+    }
+
+    /**
+     * The documentation operations that become anonymous when `http.api_docs.public` is true (literal `METHOD path`).
+     *
+     * @return list<string>
+     */
+    private static function apiDocsOperations(): array
+    {
+        return array_map(static fn(ApiDocsResource $r): string => 'GET ' . $r->path(), ApiDocsResource::cases());
     }
 
     private function json(int $status, string $body, string $type): ResponseInterface
@@ -451,6 +462,31 @@ final class Application
         });
 
         $paths = $this->extensionManifests();
+        // The deployment document (ADR-010 rev. 2): core plus the fragments of ACTIVE extensions. The boot report exists only after
+        // `$kernel->boot()`, so the closure reads it on first use; the text is built once per process. A rejected extension fragment
+        // is logged with the sanitized component ID and the error code only, never a message or a path.
+        /** @var \ArrayObject<int, BootedKernel> $bootHolder */
+        $bootHolder = new \ArrayObject();
+        /** @var \ArrayObject<int, string> $deployment */
+        $deployment = new \ArrayObject();
+        $services->singleton($owner, 'core.openapi_deployment_document', function () use ($bootHolder, $deployment, $generator, $paths): \Closure {
+            return function () use ($bootHolder, $deployment, $generator, $paths): string {
+                if (!isset($deployment[0])) {
+                    $active = [];
+                    foreach (isset($bootHolder[0]) ? $bootHolder[0]->report->components : [] as $id => $report) {
+                        if ($report->outcome === ComponentOutcome::Loaded) {
+                            $active[$id] = true;
+                        }
+                    }
+                    $roots = array_intersect_key($this->moduleRoots($paths), $active);
+                    $deployment[0] = $generator->deploymentDocument($roots, function (string $id, string $code): void {
+                        ($this->log)('charta.openapi fragment rejected component=' . preg_replace('/[^A-Za-z0-9._:#\/-]/', '?', $id) . ' code=' . $code);
+                    });
+                }
+
+                return $deployment[0];
+            };
+        });
         $kernel = new Kernel(
             [
                 $owner => $this->corePackages() . '/kernel/module.json',
@@ -465,6 +501,7 @@ final class Application
             markerTtl: $settings->markerTtl,
         );
         $booted = $kernel->boot();
+        $bootHolder[0] = $booted;
 
         $reporter = new ErrorLogMessageReporter($this->log);
         $catalogs = new RegistryCatalogSource($this->coreCatalogDirectories(), $registries, $this->moduleRoots($paths), $reporter);

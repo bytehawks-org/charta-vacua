@@ -157,6 +157,7 @@ Precedence follows the general rules above: environment over `config/charta.json
 | `http.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__ALLOWED_ORIGINS` | Origins accepted in the `Origin` header of unsafe requests, besides the site origin. Set it behind a TLS-terminating proxy, where the application sees `http`. |
 | `http.cors.allowed_origins` | string list of exact origins | `[]` | `CHARTA_HTTP__CORS__ALLOWED_ORIGINS` | CORS is off when the list is empty. Wildcards are refused. |
 | `http.trusted_proxies` | string list of IP addresses or CIDR ranges | `[]` | `CHARTA_HTTP__TRUSTED_PROXIES` | Peers whose `X-Forwarded-For` header is read to find the client address. The client address is used for throttling. |
+| `http.api_docs.public` | bool | `false` | `CHARTA_HTTP__API_DOCS__PUBLIC` | `true` lets anyone reach the OpenAPI document and Swagger UI without authentication. See [API documentation](#api-documentation). |
 
 `http.api.unauthenticated_local` (M1) is removed. Authentication replaces it. `config/charta.example.json` has the non-secret M2 keys; `app.secret_key` is never in a file.
 
@@ -438,7 +439,22 @@ The command accepts `--output=<path>` (a relative path is taken from the reposit
 - **Adding a route.** Add the operation to a fragment in the same change as the route. The route coverage test compares the routes in `http.routes` with the documented operations, in both directions, and fails for an undocumented route. Only `charta/core` may set `x-charta-preboot: true`, which marks an operation answered before routing (`/healthz`).
 - **Validation.** The document is checked offline against the official OpenAPI 3.1 schemas bundled in `packages/openapi/resources` (hashes in its `README.md`), using `opis/json-schema`. The tests also compare the committed file byte for byte with a fresh generation and check the observed responses of the core routes.
 
-The document covers `charta/core` (`packages/kernel/openapi/core.json`), `charta/content` (`packages/content/openapi/content.json`) and `charta/identity` (`packages/identity/openapi/identity.json`). Swagger UI and the served document (`/api/openapi.json`, `/api/docs`) are not implemented yet; see [ROADMAP.md](ROADMAP.md).
+The repository document covers `charta/core` (`packages/kernel/openapi/core.json`), `charta/content` (`packages/content/openapi/content.json`) and `charta/identity` (`packages/identity/openapi/identity.json`).
+
+### API documentation
+
+The running server serves the document and Swagger UI:
+
+| Method and path | Content |
+| --- | --- |
+| `GET /api/openapi.json` | Deployment document: the core document plus the fragments of the active extensions. A failing extension fragment is left out and logged as `charta.openapi fragment rejected`; the document still serves. |
+| `GET /api/docs` | Swagger UI page (`text/html`). |
+| `GET /api/docs/swagger-ui-bundle.js`, `/api/docs/swagger-ui.css`, `/api/docs/swagger-initializer.js` | Page assets. |
+
+- **Access.** The five paths need the permission `core.api_docs.read`. The built-in `admin` role has it (identity migration `0007`). Other roles get 403; anonymous requests get 401. To give it to another role, run `role:permission:add <role> core.api_docs.read`.
+- **Public mode.** Set `http.api_docs.public` (`CHARTA_HTTP__API_DOCS__PUBLIC=true`) to make the five paths anonymous. The API description then becomes visible to anyone who can reach the server. Keep it `false` unless that is intended.
+- **Swagger UI.** It stores no token, sends no request on its own (`tryItOutEnabled` is off), and does not call the public validator (`validatorUrl: null`). The page CSP allows scripts and styles only from the same origin (`style-src` also allows inline styles, which Swagger UI needs).
+- **Third-party notice.** `packages/core/assets/swagger-ui/` holds unmodified files of `swagger-ui-dist` 5.36.0 (Apache-2.0). The bundled third-party licenses are in `swagger-ui-bundle.js.LICENSE.txt`; provenance and SHA-256 hashes are in that folder's `README.md`. `packages/core/assets/swagger-initializer.js` is project code.
 
 ## License
 
