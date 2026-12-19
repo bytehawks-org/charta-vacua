@@ -41,6 +41,8 @@ Each ADR records one decision, its context and its consequences. An ADR is bindi
 | [ADR-025](ADR-025-identity-authentication-m2.md) | Local identity, authentication and sessions (M2) | Accepted | R11, R12 |
 | [ADR-026](ADR-026-rbac-audit-m2.md) | Role-based authorization and audit log (M2) | Accepted | R09, R11 |
 | [ADR-027](ADR-027-publishing-preview-m2.md) | Publishing and protected preview (M2) | Accepted | R05, R11 |
+| [ADR-028](ADR-028-jobs-scheduler-outbox-m3.md) | Job queue, scheduler and transactional outbox (M3) | Proposed | R09, R16, R17 |
+| [ADR-029](ADR-029-storage-port-m3.md) | Storage port, adapters and library (M3) | Proposed | R09, R15 |
 
 ## Template
 
